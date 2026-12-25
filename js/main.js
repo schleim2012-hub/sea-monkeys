@@ -44,6 +44,12 @@ const sim = new SeaMonkeySim({
     } else if (type === "lamp_changed") {
       $("lbl-lamp").textContent = payload.label;
       showToast(`💡 Schreibtischlampe: ${payload.label}`);
+    } else if (type === "seagrass_planted") {
+      audio.playChime([440, 554.37, 659.25]);
+      showToast(`🌱 ${payload.a.name} & ${payload.b.name} legen ein neues Seegras-Feld an!`);
+    } else if (type === "snail_ride") {
+      audio.playBubble(1.25);
+      showToast(`🐌 ${payload.creature.name} reitet auf der Wasserschnecke!`);
     } else if (type === "romance") {
       audio.playChime([523.25, 659.25, 783.99, 987.77]);
       showToast(`❤️ ${payload.a.name} & ${payload.b.name} sind ein Paar!`);
@@ -150,7 +156,7 @@ function renderInspector() {
   }
   box.classList.remove("hidden");
   $("insp-name").textContent = (c.isRoyal ? "👑 " : "") + c.name;
-  $("insp-badge").textContent = c.stage;
+  $("insp-badge").textContent = (c.pregnant ? `${c.stage} · 🤰 Erwartet Baby` : c.stage);
   $("insp-sub").textContent = `${c.trait} · ${c.gender === "M" ? "Männchen" : "Weibchen"} · Generation ${c.gen}`;
   $("insp-routine").textContent = `Aktuell: ${c.activity}`;
   $("bar-hunger").style.width = `${Math.round(c.hunger)}%`;

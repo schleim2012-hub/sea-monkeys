@@ -1,27 +1,28 @@
-// Sea-Monkeys · 1979 (v0.2) — Simulation, 4-Stage Age Growth, Lifelike Aquatic Steering & Social Interactions
+// Sea-Monkeys · 1979 (v0.3) — Simulation, Sims-4 Humanoid Colony, 4 Age Stages,
+// Pregnancy, Cooperative Seagrass Farming, Snail Riding & Lifelike Aquatic Steering
 
-const SAVE_KEY = "seamonkeys_1979_v02_save";
+const SAVE_KEY = "seamonkeys_1979_v03_save";
 
 const NAMES_M = ["Horst", "Günter", "Manni", "Klaus", "Kalle", "Werner", "Dieter", "Otto", "Heinz", "Rolf", "Uwe", "Bernd", "Jürgen", "Willi"];
 const NAMES_F = ["Elfriede", "Hildegard", "Uschi", "Bärbel", "Renate", "Gisela", "Helga", "Gerda", "Ingrid", "Monika", "Traudel", "Waltraud", "Erika", "Lotti"];
 const TRAITS = ["Frech", "Fleißig", "Romantisch", "Gemütlich", "Neugierig"];
 
-// Warm translucent retro Sea-Monkey skin tones (classic 1979 coral-amber / golden-peach)
+// Warm natural Sims-4 peach/apricot/coral Sea-Monkey skin tones
 const BODY_PALETTE = [
-  "#f4b266", // classic 1979 golden peach
-  "#ee9b5c", // warm apricot coral
-  "#f8c86c", // sunlit honey gold
-  "#ed9872", // soft coral blush
-  "#e6b96c", // antique amber sand
-  "#f5a982", // warm peach pearl
+  "#f5d8c4", // warm Sims-4 fair peach
+  "#ecc7ae", // sunlit natural apricot
+  "#f8e0ce", // soft cream peach
+  "#efc0aa", // warm rosy coral-peach
+  "#e6c4a8", // golden sand skin
+  "#f2cbb8", // warm pearl peach
 ];
 const CREST_PALETTE = [
-  "#d96326", // burnt coral orange
-  "#cf4b38", // retro vermilion
-  "#2d9589", // deep sea-glass turquoise
-  "#df6c48", // terracotta fin
-  "#c27928", // warm amber fin
-  "#4c84c8", // oceanic azure fin
+  "#df6534", // coral orange fin
+  "#d44b3c", // vintage vermilion
+  "#2f998d", // sea-glass turquoise
+  "#e2724e", // terracotta fin
+  "#c98434", // amber fin
+  "#4c88cc", // ocean azure fin
 ];
 
 export const EPOCHS = [
@@ -30,7 +31,7 @@ export const EPOCHS = [
     roman: "I",
     name: "Ur-Schwarm",
     short: "I · Ur-Schwarm",
-    desc: "Die ersten Sea-Monkeys schlüpfen im klaren Messing-Becken, entdecken Flussbett, Moos-Felsen und Blubberstein.",
+    desc: "Die ersten Sea-Monkeys schlüpfen im Messing-Aquarium, erkunden Treibholz & Quarzsand und legen erste Seegras-Felder an.",
     reqText: "Start-Epoche (Aufzucht abschließen)"
   },
   {
@@ -38,29 +39,29 @@ export const EPOCHS = [
     roman: "II",
     name: "Muschel-Dorf",
     short: "II · Muschel-Dorf",
-    desc: "Ausgewachsene Paare ziehen in gemütliche Perlmutt-Muschelhäuser ein und sammeln glänzende Perlen.",
-    reqText: "Benötigt: 4 Bewohner & 10 Perlen"
+    desc: "Paare gründen Familien in Perlmutt-Muschelhäusern, züchten Seegras-Wiesen und sammeln schimmernde Perlen.",
+    reqText: "Benötigt: 5 Bewohner & 10 Perlen"
   },
   {
     id: 3,
     roman: "III",
     name: "Königreich der Burg",
     short: "III · Burg-Königreich",
-    desc: "Die verwitterte Steinburg wird mit Türmen & Königsspitze ausgebaut — ein Sea-Monkey erhält die goldene Krone!",
-    reqText: "Benötigt: 6 Bewohner, 1 Paar & 30 Perlen"
+    desc: "Die gotische Märchen-Steinburg wächst mit schlankem Spitzturm empor — ein Sea-Monkey erhält die goldene Krone!",
+    reqText: "Benötigt: 7 Bewohner, 1 Paar & 30 Perlen"
   },
   {
     id: 4,
     roman: "IV",
     name: "Goldenes Retro-Zeitalter",
     short: "IV · Goldenes Zeitalter",
-    desc: "Die Eichen-Schatztruhe öffnet sich, warme Burglaternen erhellen das Becken und ganze Dynastien blühen auf.",
-    reqText: "Benötigt: 8 Bewohner, Generation 2+ & 60 Perlen"
+    desc: "Die Eichen-Schatztruhe öffnet sich, warme Burgfenster leuchten im Dunkeln und ganze Dynastien blühen auf.",
+    reqText: "Benötigt: 9 Bewohner, Generation 2+ & 60 Perlen"
   }
 ];
 
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function wrapAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
@@ -70,142 +71,182 @@ function wrapAngle(a) {
 export class SeaMonkeySim {
   constructor(callbacks = {}) {
     this.cb = callbacks;
-    this.resetState(false);
-    this.load();
+    this.resetState();
   }
 
-  resetState(clearStorage = true) {
-    if (clearStorage) {
-      try { localStorage.removeItem(SAVE_KEY); } catch {}
-    }
-    this.aufzuchtStep = 0; // 0: purifier, 1: eggs, 2: feed, 3: done!
+  resetState() {
+    this.aufzuchtStep = 0;
     this.day = 1;
-    this.hour = 10.2; // bright sunlit morning
+    this.hour = 10.5;
     this.speed = 1;
-    this.lampMode = 1; // 0=Dim, 1=Warm, 2=Heat
-    this.waterQuality = 97;
+    this.lampMode = 1;
     this.temperature = 23.0;
-    this.oxygen = 95;
-    this.pearls = 0;
+    this.waterQuality = 94;
+    this.oxygen = 92;
+    this.pearls = 6;
     this.epoch = 1;
+    this.snailTamed = true; // Friendly miniature pond snail naturally inhabits the tank!
     this.nextId = 1;
+    this.nextPlotId = 1;
     this.creatures = [];
     this.foodPellets = [];
+    this.seagrassPlots = []; // { id, x, z, growth: 0..1, planters: [names] }
+    this.snail = { x: -0.95, z: 0.92, rotY: 0.6, angle: 0.35, active: false, riderId: null };
     this.logs = [];
     this.activeCrisis = null;
-    this.snailTamed = false;
-    this.crisisCooldown = 38;
-    this.saveTimer = 0;
-    this.routineTick = 0;
+    this.crisisCooldown = 48;
     this.simTime = 0;
+    this.routineTick = 0;
+    this.saveTimer = 0;
   }
 
   emit(type, payload) {
-    if (this.cb && this.cb.onEvent) this.cb.onEvent(type, payload);
+    if (this.cb.onEvent) this.cb.onEvent(type, payload);
   }
 
-  addLog(msg) {
-    const stamp = `Tag ${this.day}, ${this.formatTime()}`;
-    this.logs.unshift(`${stamp}: ${msg}`);
-    if (this.logs.length > 40) this.logs.length = 40;
+  addLog(text) {
+    const hh = String(Math.floor(this.hour)).padStart(2, "0");
+    const mm = String(Math.floor((this.hour % 1) * 60)).padStart(2, "0");
+    this.logs.unshift({ day: this.day, time: `${hh}:${mm}`, text });
+    if (this.logs.length > 45) this.logs.length = 45;
   }
 
-  formatTime() {
-    const h = Math.floor(this.hour) % 24;
-    const m = Math.floor((this.hour - Math.floor(this.hour)) * 60);
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  addDiary(c, text) {
+    const hh = String(Math.floor(this.hour)).padStart(2, "0");
+    const mm = String(Math.floor((this.hour % 1) * 60)).padStart(2, "0");
+    c.diary.unshift(`Tag ${this.day} (${hh}:${mm}) — ${text}`);
+    if (c.diary.length > 16) c.diary.length = 16;
   }
 
   getPhaseInfo() {
     const h = this.hour;
-    if (h >= 6 && h < 9) return { id: "morning", label: "Morgen · Aufwachen" };
-    if (h >= 9 && h < 13) return { id: "work", label: "Vormittag · Aktivität" };
-    if (h >= 13 && h < 17) return { id: "social", label: "Nachmittag · Soziales" };
-    if (h >= 17 && h < 21) return { id: "family", label: "Abend · Familienzeit" };
-    return { id: "night", label: "Nacht · Schlafenszeit" };
+    if (h >= 6 && h < 10)  return { id: "morning", label: "Morgenerwachen", icon: "🌅" };
+    if (h >= 10 && h < 17) return { id: "work",    label: "Tagesablauf",    icon: "☀️" };
+    if (h >= 17 && h < 21) return { id: "evening", label: "Abendtreff",     icon: "🌇" };
+    return { id: "night", label: "Nachtruhe", icon: "🌙" };
   }
 
-  // ---------- 20-DM AUFZUCHT RITUAL ----------
-  advanceAufzucht(skipAll = false) {
-    if (skipAll) {
-      this.aufzuchtStep = 3;
-      if (this.creatures.length === 0) {
-        this.spawnStarterColony(true);
-      }
-      this.addLog("20-DM Komplett-Set angesetzt — deine Sea-Monkey-Familie lebt!");
-      this.emit("aufzucht_done", {});
-      this.save();
+  formatTime() { return this.getTimeString(); }
+  getTimeString() {
+    const hh = String(Math.floor(this.hour)).padStart(2, "0");
+    const mm = String(Math.floor((this.hour % 1) * 60)).padStart(2, "0");
+    return `Tag ${this.day} · ${hh}:${mm}`;
+  }
+
+  // ---------- AUFZUCHT (20-DM START) ----------
+  advanceAufzucht(skip = false) {
+    if (skip) {
+      while (this.aufzuchtStep < 3) this.doAufzuchtStep();
       return;
     }
+    this.doAufzuchtStep();
+  }
 
+  doAufzuchtStep() {
     if (this.aufzuchtStep === 0) {
       this.aufzuchtStep = 1;
       this.waterQuality = 100;
-      this.oxygen = 100;
-      this.addLog("Tütchen 1 (Wasserreiniger) ins Becken gestreut — Wasser glitzert kristallklar!");
+      this.oxygen = 96;
+      this.addLog("Tütchen 1 (Wasserreiniger) ins Becken gegeben — klares, mineralreiches Wasser.");
       this.emit("purifier_wave", {});
     } else if (this.aufzuchtStep === 1) {
       this.aufzuchtStep = 2;
       this.spawnStarterColony(false);
-      this.addLog("Tütchen 2 (Eier & Lebensplasma) gestreut — winzige durchscheinende Larven schlüpfen!");
+      this.addLog("Tütchen 2 (Eier & Lebensplasma) gestreut — winzige Sea-Monkey-Babys schlüpfen!");
       this.emit("eggs_drop", {});
     } else if (this.aufzuchtStep === 2) {
       this.aufzuchtStep = 3;
-      this.dropFood(7);
-      // Distinct 4-stage multi-generational showcase right from the start!
+      this.dropFood(6);
+      this.snail.active = true;
+      this.snailTamed = true;
+
+      // Immediate rich showcase: Elder, Adult Male & Expecting Female couple, Non-pregnant Female + Kid planting seagrass, Kid riding snail, Tiny Baby!
       const stagePlan = [
-        { stage: "Älteste/r", age: 255, x: -0.65, y: 1.38, z: 0.25 },
-        { stage: "Erwachsen", age: 62,  x:  0.15, y: 1.24, z: 0.38 },
-        { stage: "Erwachsen", age: 58,  x:  0.62, y: 1.28, z: 0.30 },
-        { stage: "Kind",      age: 20,  x: -0.20, y: 0.98, z: 0.65 },
-        { stage: "Kind",      age: 16,  x:  0.95, y: 1.05, z: 0.55 },
-        { stage: "Larve",     age: 3,   x:  0.38, y: 1.08, z: 0.62 },
+        { stage: "Älteste/r", age: 260, x: -0.92, y: 0.92, z: 0.25 },
+        { stage: "Erwachsen", age: 62,  x:  0.14, y: 0.90, z: 0.42 },
+        { stage: "Erwachsen", age: 58,  x:  0.50, y: 0.92, z: 0.36, pregnant: true },
+        { stage: "Erwachsen", age: 48,  x: -0.34, y: 0.22, z: 0.88 },
+        { stage: "Kind",      age: 20,  x: -0.95, y: 0.32, z: 0.92 },
+        { stage: "Kind",      age: 18,  x: -0.62, y: 0.22, z: 0.92 },
+        { stage: "Larve",     age: 3,   x:  0.30, y: 0.72, z: 0.56 },
       ];
       this.creatures.forEach((c, idx) => {
-        const plan = stagePlan[idx] || { stage: "Kind", age: 18, x: 0, y: 1.1, z: 0.4 };
+        const plan = stagePlan[idx] || { stage: "Kind", age: 18, x: 0, y: 0.8, z: 0.4 };
         c.stage = plan.stage;
         c.age = plan.age;
         c.x = plan.x; c.y = plan.y; c.z = plan.z;
         c.hunger = 94;
         c.mood = 92;
+        if (plan.pregnant) {
+          c.pregnant = true;
+          c.pregnancyTimer = 65;
+        }
       });
-      // Pair Horst & Elfriede as loving starter couple with Klein-Lotti as their baby!
-      if (this.creatures.length >= 6) {
-        const horst = this.creatures[1];
-        const elfriede = this.creatures[2];
-        const lotti = this.creatures[5];
-        horst.partnerId = elfriede.id;
-        elfriede.partnerId = horst.id;
-        horst.homeSlot = 0;
-        elfriede.homeSlot = 0;
-        lotti.parentIds = [horst.id, elfriede.id];
-        lotti.gen = 2;
-        horst.childrenIds.push(lotti.id);
-        elfriede.childrenIds.push(lotti.id);
-        horst.socialState = "pair_swim";
-        horst.socialTargetId = elfriede.id;
-        horst.socialTimer = 14;
-        elfriede.socialState = "pair_swim";
-        elfriede.socialTargetId = horst.id;
-        elfriede.socialTimer = 14;
-        this.addDiary(horst, "Schwimmt glücklich Seite an Seite mit Elfriede.");
-        this.addDiary(elfriede, "Hütet zusammen mit Horst die kleine Larve Lotti.");
-      }
-      this.pearls += 5;
-      this.addLog("Erster Futterlöffel! Alle Altersstufen — von winziger Larve bis zum silbernen Ältesten — tummeln sich im Becken.");
+
+      this._wireStarterRelationships();
+      this.pearls += 6;
+      this.addLog("Erster Futterlöffel! Deine Sea-Monkeys schwimmen, erwarten Nachwuchs, legen Seegras-Felder an und reiten auf der Wasserschnecke.");
       this.emit("aufzucht_done", {});
     }
     this.save();
   }
 
+  _wireStarterRelationships() {
+    if (this.creatures.length < 7) return;
+    const horst = this.creatures[1];
+    const elfriede = this.creatures[2];
+    const baerbel = this.creatures[3];
+    const uschi = this.creatures[4];
+    const guenter = this.creatures[5];
+    const lotti = this.creatures[6];
+
+    // Loving starter couple Horst & Elfriede (expecting!) with baby Lotti
+    horst.partnerId = elfriede.id;
+    elfriede.partnerId = horst.id;
+    horst.homeSlot = 0; elfriede.homeSlot = 0;
+    elfriede.pregnant = true;
+    elfriede.pregnancyTimer = 70;
+    lotti.parentIds = [horst.id, elfriede.id];
+    lotti.gen = 2;
+    if (!horst.childrenIds.includes(lotti.id)) horst.childrenIds.push(lotti.id);
+    if (!elfriede.childrenIds.includes(lotti.id)) elfriede.childrenIds.push(lotti.id);
+    horst.socialState = "pair_swim"; horst.socialTargetId = elfriede.id; horst.socialTimer = 18;
+    elfriede.socialState = "pair_swim"; elfriede.socialTargetId = horst.id; elfriede.socialTimer = 18;
+    this.addDiary(horst, "Schwimmt liebevoll Seite an Seite mit Elfriede.");
+    this.addDiary(elfriede, "Erwartet bald Nachwuchs zusammen mit Horst und hütet Baby Lotti!");
+
+    // Initial Co-Op Seagrass Field being planted by Bärbel & Günter!
+    if (this.seagrassPlots.length === 0) {
+      const plot = { id: this.nextPlotId++, x: -0.48, z: 0.90, growth: 0.55, planters: [baerbel.name, guenter.name] };
+      this.seagrassPlots.push(plot);
+      baerbel.socialState = "plant_seagrass"; baerbel.plotId = plot.id; baerbel.socialTimer = 20;
+      baerbel.tx = plot.x + 0.14; baerbel.ty = 0.22; baerbel.tz = plot.z;
+      baerbel.activity = "Pflanzt mit Günter ein Seegras-Feld";
+      guenter.socialState = "plant_seagrass"; guenter.plotId = plot.id; guenter.socialTimer = 20;
+      guenter.tx = plot.x - 0.14; guenter.ty = 0.22; guenter.tz = plot.z;
+      guenter.activity = "Pflanzt mit Bärbel ein Seegras-Feld";
+      this.addDiary(baerbel, "Legt zusammen mit Günter ein frisches Seegras-Feld im Quarzsand an.");
+      this.addDiary(guenter, "Hilft Bärbel fleißig beim Seegras-Pflanzen!");
+    }
+
+    // Uschi joyfully riding the pond snail!
+    this.snail.active = true;
+    this.snail.riderId = uschi.id;
+    uschi.socialState = "snail_ride";
+    uschi.socialTimer = 24;
+    uschi.activity = "Reitet fröhlich auf der Wasserschnecke!";
+    this.addDiary(uschi, "Ist quer durch das Becken auf der Wasserschnecke geritten!");
+  }
+
   spawnStarterColony(grown = false) {
     const presets = [
-      { gender: "M", name: "Werner",   acc: "mustache", body: "#d99a52", crest: "#c27928", trait: "Gemütlich", stage: "Älteste/r", age: 255, x: -0.65, y: 1.38, z: 0.25 },
-      { gender: "M", name: "Horst",    acc: "mustache", body: "#f4b266", crest: "#d96326", trait: "Fleißig",   stage: "Erwachsen", age: 62,  x:  0.15, y: 1.24, z: 0.38 },
-      { gender: "F", name: "Elfriede", acc: "bow",      body: "#f8c86c", crest: "#2d9589", trait: "Romantisch",stage: "Erwachsen", age: 58,  x:  0.62, y: 1.28, z: 0.30 },
-      { gender: "F", name: "Uschi",    acc: "hair",     body: "#f5a982", crest: "#4c84c8", trait: "Neugierig", stage: "Kind",      age: 20,  x: -0.20, y: 0.98, z: 0.65 },
-      { gender: "M", name: "Günter",   acc: "none",     body: "#ee9b5c", crest: "#cf4b38", trait: "Frech",     stage: "Kind",      age: 16,  x:  0.95, y: 1.05, z: 0.55 },
-      { gender: "F", name: "Lotti",    acc: "none",     body: "#fae09e", crest: "#df6c48", trait: "Neugierig", stage: "Larve",     age: 3,   x:  0.38, y: 1.08, z: 0.62 },
+      { gender: "M", name: "Werner",   acc: "mustache", body: "#dfc2ab", crest: "#c98434", trait: "Gemütlich", stage: "Älteste/r", age: 260, x: -0.92, y: 0.92, z: 0.25 },
+      { gender: "M", name: "Horst",    acc: "none",     body: "#f3d3be", crest: "#df6534", trait: "Fleißig",   stage: "Erwachsen", age: 62,  x:  0.14, y: 0.90, z: 0.42 },
+      { gender: "F", name: "Elfriede", acc: "bow",      body: "#f7dcc8", crest: "#2f998d", trait: "Romantisch",stage: "Erwachsen", age: 58,  x:  0.50, y: 0.92, z: 0.36, pregnant: true },
+      { gender: "F", name: "Bärbel",   acc: "bow",      body: "#f2cbb8", crest: "#e2724e", trait: "Fleißig",   stage: "Erwachsen", age: 48,  x: -0.34, y: 0.22, z: 0.88 },
+      { gender: "F", name: "Uschi",    acc: "hair",     body: "#ecc7ae", crest: "#4c88cc", trait: "Neugierig", stage: "Kind",      age: 20,  x: -0.95, y: 0.32, z: 0.92 },
+      { gender: "M", name: "Günter",   acc: "none",     body: "#efc0aa", crest: "#d44b3c", trait: "Frech",     stage: "Kind",      age: 18,  x: -0.62, y: 0.22, z: 0.92 },
+      { gender: "F", name: "Lotti",    acc: "none",     body: "#fae3d0", crest: "#e2724e", trait: "Neugierig", stage: "Larve",     age: 3,   x:  0.30, y: 0.72, z: 0.56 },
     ];
     for (const p of presets) {
       this.createCreature({
@@ -213,22 +254,10 @@ export class SeaMonkeySim {
         stage: grown ? p.stage : "Larve",
         age: grown ? p.age : 2,
         gen: p.name === "Lotti" ? 2 : 1,
+        pregnant: grown ? !!p.pregnant : false,
       });
     }
-    if (grown && this.creatures.length >= 6) {
-      const horst = this.creatures[1];
-      const elfriede = this.creatures[2];
-      const lotti = this.creatures[5];
-      horst.partnerId = elfriede.id;
-      elfriede.partnerId = horst.id;
-      horst.homeSlot = 0;
-      elfriede.homeSlot = 0;
-      lotti.parentIds = [horst.id, elfriede.id];
-      horst.childrenIds.push(lotti.id);
-      elfriede.childrenIds.push(lotti.id);
-      horst.socialState = "pair_swim"; horst.socialTargetId = elfriede.id; horst.socialTimer = 14;
-      elfriede.socialState = "pair_swim"; elfriede.socialTargetId = horst.id; elfriede.socialTimer = 14;
-    }
+    if (grown) this._wireStarterRelationships();
   }
 
   createCreature(opts = {}) {
@@ -238,29 +267,20 @@ export class SeaMonkeySim {
     const avail = pool.filter(n => !used.has(n));
     const name = opts.name || (avail.length ? pick(avail) : `${pick(pool)} ${this.nextId}`);
 
-    let accessory = opts.acc;
-    if (!accessory) {
-      const r = Math.random();
-      if (gender === "F") accessory = r < 0.48 ? "bow" : (r < 0.85 ? "hair" : "none");
-      else accessory = r < 0.48 ? "mustache" : "none";
-    }
-
-    const x = opts.x ?? (Math.random() - 0.5) * 3.4;
-    const y = opts.y ?? (0.85 + Math.random() * 1.15);
-    const z = opts.z ?? ((Math.random() - 0.5) * 1.8 + 0.25);
-
     const c = {
       id: this.nextId++,
       name,
       gender,
       gen: opts.gen || 1,
-      stage: opts.stage || "Larve", // Larve -> Kind -> Erwachsen -> Älteste/r
+      stage: opts.stage || "Larve",
       age: opts.age ?? 0,
       trait: opts.trait || pick(TRAITS),
       bodyColor: opts.body || pick(BODY_PALETTE),
       crestColor: opts.crest || pick(CREST_PALETTE),
-      accessory,
-      isRoyal: false,
+      accessory: opts.acc ?? (gender === "F" ? "bow" : (Math.random() < 0.35 ? "mustache" : "none")),
+      isRoyal: !!opts.isRoyal,
+      pregnant: !!opts.pregnant,
+      pregnancyTimer: opts.pregnant ? 65 : 0,
       hunger: 88,
       mood: 88,
       energy: 92,
@@ -268,192 +288,177 @@ export class SeaMonkeySim {
       parentIds: opts.parentIds || [],
       childrenIds: [],
       homeSlot: null,
-      x, y, z,
-      vx: (Math.random() - 0.5) * 0.2,
-      vy: 0,
-      vz: (Math.random() - 0.5) * 0.2,
-      tx: x + (Math.random() - 0.5) * 1.2,
-      ty: y + (Math.random() - 0.5) * 0.4,
-      tz: z + (Math.random() - 0.5) * 0.9,
+      x: opts.x ?? (Math.random() - 0.5) * 2.6,
+      y: opts.y ?? (0.55 + Math.random() * 0.9),
+      z: opts.z ?? (Math.random() - 0.5) * 1.4,
+      vx: 0, vy: 0, vz: 0,
+      tx: 0, ty: 0.95, tz: 0.25,
       rotY: Math.random() * Math.PI * 2,
       pitch: 0,
       roll: 0,
       turnRate: 0,
-      swimSpeed: 0.4,
+      swimSpeed: 0.22,
       swimPhase: Math.random() * Math.PI * 2,
-      finFlare: 0,
-      burstTimer: 0,
-      socialState: "idle", // idle | pair_swim | nuzzle | escort_child | bubble_surf | rivalry | forage | sleep
+      phaseOffset: Math.random() * Math.PI * 2,
+      locomotion: "swim", // "swim" | "walk" | "plant" | "ride"
+      socialState: "idle", // idle | pair_swim | flirt | plant_seagrass | snail_ride | play_bubbles | rivalry | sleep
       socialTargetId: null,
+      plotId: null,
       socialTimer: 0,
-      activity: "Erkundet das Flussbett",
+      finFlare: 0,
+      activity: "Erkundet das Aquarium",
       bubbleIcon: null,
       bubbleTimer: 0,
-      diary: [`Tag ${this.day}, ${this.formatTime()}: Im Becken geschlüpft!`],
-      socialCooldown: 5 + Math.random() * 8,
-      retargetTimer: 1.5 + Math.random() * 3,
-      phaseOffset: Math.random() * Math.PI * 2,
+      socialCooldown: 4 + Math.random() * 7,
+      diary: [],
     };
+    c.tx = c.x; c.ty = c.y; c.tz = c.z;
+    this.addDiary(c, opts.parentIds?.length
+      ? `Als winziges Baby in Generation ${c.gen} geboren!`
+      : "Aus dem Lebensplasma im Becken geschlüpft!");
     this.creatures.push(c);
-    this.emit("creature_added", c);
     return c;
   }
 
-  addDiary(c, text) {
-    c.diary.unshift(`Tag ${this.day}, ${this.formatTime()}: ${text}`);
-    if (c.diary.length > 10) c.diary.length = 10;
-  }
-
   // ---------- PLAYER TOOLS ----------
-  dropFood(count = 6) {
+  dropFood(count = 5) {
+    if (this.aufzuchtStep === 2) {
+      this.doAufzuchtStep();
+      return;
+    }
     for (let i = 0; i < count; i++) {
       this.foodPellets.push({
         id: Math.random(),
         x: (Math.random() - 0.5) * 3.0,
-        y: 2.05 + Math.random() * 0.25,
-        z: (Math.random() - 0.5) * 1.5 + 0.2,
-        vy: -0.18 - Math.random() * 0.10,
-        eaten: false
+        y: 2.25 + Math.random() * 0.2,
+        z: (Math.random() - 0.5) * 1.5,
+        vy: -0.22 - Math.random() * 0.14,
+        eaten: false,
       });
     }
+    this.addLog(`Futterlöffel gegeben (${count} Flocken schweben ins Becken).`);
     this.emit("food_dropped", { count });
-
-    if (this.activeCrisis && this.activeCrisis.type === "clan_zoff") {
-      this.resolveCrisis("Der Leckerbissen hat den Clan-Zoff sofort in ein gemeinsames Festmahl verwandelt! (+8 Perlen)", 8);
-    }
   }
 
   cleanWater() {
-    this.waterQuality = clamp(this.waterQuality + 22, 0, 100);
-    this.oxygen = clamp(this.oxygen + 8, 0, 100);
-    this.emit("water_cleaned", {});
-
-    if (this.activeCrisis && this.activeCrisis.type === "algenbluete") {
-      this.activeCrisis.progress += 55;
-      if (this.activeCrisis.progress >= 100) {
-        this.resolveCrisis("Algenblüte beseitigt — das Wasser funkelt wieder kristallklar! (+10 Perlen)", 10);
-      } else {
-        this.emit("toast", "Algenblüte weicht zurück — noch einmal pflegen oder Lampe dimmen!");
-      }
-    } else {
-      this.emit("toast", "Wasserpflege angewendet · Wasser kristallklar");
+    this.waterQuality = Math.min(100, this.waterQuality + 28);
+    this.oxygen = Math.min(100, this.oxygen + 8);
+    this.addLog("Wasserpflege mit der Pipette — kristallklare Sicht!");
+    if (this.activeCrisis?.type === "algenbluete") {
+      this.resolveCrisis("Die Algenblüte wurde gestoppt! (+10 Perlen)", 10);
     }
+    this.emit("water_cleaned", {});
   }
 
-  boostBubbles() {
-    this.oxygen = clamp(this.oxygen + 24, 0, 100);
+  pumpBubbles() {
+    this.oxygen = Math.min(100, this.oxygen + 26);
     for (const c of this.creatures) {
-      c.mood = clamp(c.mood + 10, 0, 100);
-      // Encourage playful bubble-stream surfing!
-      if (Math.random() < 0.65 && c.socialState !== "rivalry") {
-        c.socialState = "bubble_surf";
-        c.socialTimer = 7 + Math.random() * 4;
-        c.activity = "Surft fröhlich im Blubber-Strom";
+      c.mood = Math.min(100, c.mood + 10);
+      if (Math.random() < 0.45 && c.socialState === "idle") {
+        c.socialState = "play_bubbles";
+        c.socialTimer = 7;
+        c.tx = 1.75 + (Math.random() - 0.5) * 0.45;
+        c.ty = 0.75 + Math.random() * 0.9;
+        c.tz = -0.58 + (Math.random() - 0.5) * 0.45;
+        c.activity = "Surft fröhlich im Blubberstrom!";
+        this.setBubble(c, "music", 3.5);
       }
     }
-    this.emit("bubble_boost", {});
-
-    if (this.activeCrisis && this.activeCrisis.type === "clan_zoff") {
-      this.resolveCrisis("Die Blubber-Party hat alle Gemüter beruhigt! (+8 Perlen)", 8);
-    } else {
-      this.emit("toast", "Blubber-Pumpe aufgedreht · Sauerstoff & Stimmung steigen!");
+    this.addLog("Blubber-Pumpe aktiviert — frischer Sauerstoff steigt auf!");
+    if (this.activeCrisis?.type === "clanzoff") {
+      this.resolveCrisis("Die frischen Luftblasen haben den Clan-Zoff sofort aufgelockert! (+12 Perlen)", 12);
     }
+    this.emit("bubble_boost", {});
   }
 
   cycleLamp() {
     this.lampMode = (this.lampMode + 1) % 3;
-    const labels = ["Gedimmt", "Warm", "Wärmelampe"];
-    this.emit("lamp_changed", { mode: this.lampMode, label: labels[this.lampMode] });
-
-    if (this.activeCrisis && this.activeCrisis.type === "algenbluete" && this.lampMode === 0) {
-      this.activeCrisis.progress += 55;
-      if (this.activeCrisis.progress >= 100) {
-        this.resolveCrisis("Gedimmtes Licht hat die Algenblüte gestoppt! (+10 Perlen)", 10);
-      }
+    const names = ["Gedimmt", "Normal", "Warm+"];
+    this.addLog(`Schreibtischlampe auf „${names[this.lampMode]}“ gestellt.`);
+    if (this.activeCrisis?.type === "algenbluete" && this.lampMode === 0) {
+      this.resolveCrisis("Durch das gedimmte Licht geht die Algenblüte zurück! (+10 Perlen)", 10);
     }
-    if (this.activeCrisis && this.activeCrisis.type === "kaeltewelle" && this.lampMode === 2) {
-      this.activeCrisis.progress += 65;
-      this.temperature = Math.min(23.5, this.temperature + 3.2);
-      if (this.activeCrisis.progress >= 100) {
-        this.resolveCrisis("Die Wärmelampe hat das Becken gemütlich aufgeheizt! (+10 Perlen)", 10);
-      } else {
-        this.emit("toast", "Wärmelampe aktiv — Temperatur steigt wieder!");
-      }
-    }
-    return labels[this.lampMode];
+    this.emit("lamp_changed", { mode: this.lampMode, label: names[this.lampMode] });
   }
 
-  handleSnailChoice(tame) {
-    if (!this.activeCrisis || this.activeCrisis.type !== "snail") return;
-    if (tame) {
-      this.snailTamed = true;
-      this.resolveCrisis("Mini-Wasserschnecke „Schnecki“ gezähmt! Sie hält die Scheiben sauber. (+12 Perlen)", 12);
-    } else {
-      this.resolveCrisis("Die Mini-Wasserschnecke wurde sanft aus dem Becken geleitet. (+5 Perlen)", 5);
-    }
+  cycleSpeed() {
+    const order = [1, 3, 6, 0];
+    const idx = order.indexOf(this.speed);
+    this.speed = order[(idx + 1) % order.length];
+    return this.speed;
   }
 
-  // ---------- CRISES / EVENTS ----------
-  triggerCrisis(forcedType = null) {
-    if (this.activeCrisis || this.aufzuchtStep < 3) return false;
-    const pool = ["algenbluete", "kaeltewelle", "clan_zoff"];
-    if (!this.snailTamed) pool.push("snail");
-    const type = forcedType || pick(pool);
+  setBubble(c, icon, dur = 3.2) {
+    c.bubbleIcon = icon;
+    c.bubbleTimer = dur;
+  }
+
+  // ---------- CRISES ----------
+  triggerCrisis(forceType = null) {
+    if (this.activeCrisis && !forceType) return false;
+    const pool = ["algenbluete", "kaeltewelle", "clanzoff", "snail"];
+    const type = forceType || pick(pool);
 
     if (type === "algenbluete") {
-      this.activeCrisis = {
-        type, icon: "🌿", title: "Algenblüte!",
-        hint: "Wasserpflege nutzen oder Lampe dimmen", progress: 0, timer: 90,
-      };
-      this.waterQuality = Math.max(42, this.waterQuality - 32);
-      this.oxygen = Math.max(55, this.oxygen - 20);
-      this.addLog("Krise: Eine Algenblüte trübt das Becken grünlich ein!");
+      this.activeCrisis = { type, title: "Algenblüte!", icon: "🌿", hint: "Pipette nutzen oder Lampe dimmen", timer: 55, cta: null };
+      this.waterQuality = Math.max(40, this.waterQuality - 26);
+      this.addLog("KRISE: Algenblüte! Das Wasser färbt sich grünlich.");
     } else if (type === "kaeltewelle") {
-      this.activeCrisis = {
-        type, icon: "❄️", title: "Kältewelle im Zimmer!",
-        hint: "Schreibtischlampe auf „Wärme“ stellen", progress: 0, timer: 90,
-      };
-      this.temperature = 16.5;
-      this.addLog("Krise: Zimmertemperatur fällt — die Sea-Monkeys kuscheln an der Burg!");
-    } else if (type === "clan_zoff") {
-      this.activeCrisis = {
-        type, icon: "⛈️", title: "Clan-Zoff an der Burg!",
-        hint: "Futterlöffel oder Blubber-Pumpe nutzen", progress: 0, timer: 90,
-      };
-      // Set two adult/older Sea-Monkeys into visible fin-flaring rivalry circling!
-      const adults = this.creatures.filter(c => c.stage !== "Larve");
+      this.activeCrisis = { type, title: "Kältewelle!", icon: "❄️", hint: "Lampe auf Warm+ stellen", timer: 55, cta: null };
+      this.temperature = 17.2;
+      this.addLog("KRISE: Zimmertemperatur fällt — die Sea-Monkeys frieren!");
+    } else if (type === "clanzoff") {
+      this.activeCrisis = { type, title: "Clan-Zoff!", icon: "⚡", hint: "Blubber-Pumpe drücken oder Schlichten", timer: 50, cta: "Schlichten" };
+      const adults = this.creatures.filter(c => c.stage === "Erwachsen" || c.stage === "Älteste/r");
       if (adults.length >= 2) {
-        adults[0].socialState = "rivalry"; adults[0].socialTargetId = adults[1].id; adults[0].socialTimer = 20;
-        adults[1].socialState = "rivalry"; adults[1].socialTargetId = adults[0].id; adults[1].socialTimer = 20;
-        adults[0].activity = `Zankt sich mit ${adults[1].name} um den Burgturm!`;
-        adults[1].activity = `Kontert ${adults[0].name} mit gespreizter Rückenflosse!`;
+        adults[0].socialState = "rivalry"; adults[0].socialTargetId = adults[1].id; adults[0].socialTimer = 25;
+        adults[1].socialState = "rivalry"; adults[1].socialTargetId = adults[0].id; adults[1].socialTimer = 25;
+        this.setBubble(adults[0], "angry", 8);
+        this.setBubble(adults[1], "angry", 8);
+        adults[0].activity = `Zofft sich mit ${adults[1].name} um den Burgturm!`;
+        adults[1].activity = `Spreizt die Flossen gegen ${adults[0].name}!`;
       }
-      this.addLog("Ereignis: Zwei Sea-Monkeys zanken sich mit gespreizten Flossen an der Burg!");
+      this.addLog("KRISE: Clan-Zoff um den gotischen Burgturm!");
     } else if (type === "snail") {
-      this.activeCrisis = {
-        type, icon: "🐌", title: "Besucher: Wasserschnecke!",
-        hint: "Antippen oder zähmen als Algenputzer", progress: 0, timer: 120,
-      };
-      this.addLog("Besucher: Eine niedliche Mini-Wasserschnecke kriecht über das Flussbett!");
+      this.activeCrisis = { type, title: "Neugierige Schnecke!", icon: "🐌", hint: "Füttern & Zähmen oder Wegschieben", timer: 60, cta: "Zähmen" };
+      this.snail.active = true;
+      this.addLog("BESUCHER: Die Wasserschnecke knabbert am Seegras — zähmen oder verscheuchen?");
     }
-
     this.emit("crisis_started", this.activeCrisis);
     return true;
   }
 
-  resolveCrisis(message, rewardPearls = 8) {
+  handleCrisisAction(choice = "primary") {
+    if (!this.activeCrisis) return;
+    const t = this.activeCrisis.type;
+    if (t === "clanzoff") {
+      for (const c of this.creatures) {
+        c.mood = Math.min(100, c.mood + 15);
+        if (c.socialState === "rivalry") { c.socialState = "idle"; c.socialTargetId = null; c.finFlare = 0; }
+        this.setBubble(c, "chat", 3);
+      }
+      this.resolveCrisis("Der Clan-Zoff wurde friedlich geschlichtet! (+12 Perlen)", 12);
+    } else if (t === "snail") {
+      if (choice === "tame" || choice === "primary") {
+        this.snailTamed = true;
+        this.snail.active = true;
+        this.resolveCrisis("Die Wasserschnecke liebt das Becken — Sea-Monkeys reiten fröhlich auf ihr! (+15 Perlen)", 15);
+      } else {
+        this.resolveCrisis("Die Schnecke wurde freundlich ans andere Ende geschoben! (+8 Perlen)", 8);
+      }
+    }
+  }
+
+  resolveCrisis(message, rewardPearls = 10) {
+    if (!this.activeCrisis) return;
     const old = this.activeCrisis;
     this.activeCrisis = null;
-    this.crisisCooldown = 55 + Math.random() * 35;
+    this.crisisCooldown = 55 + Math.random() * 25;
     this.pearls += rewardPearls;
-    this.waterQuality = Math.min(100, this.waterQuality + 15);
+    this.waterQuality = Math.min(100, this.waterQuality + 16);
     this.oxygen = Math.min(100, this.oxygen + 12);
     for (const c of this.creatures) {
-      if (c.socialState === "rivalry") {
-        c.socialState = "idle";
-        c.socialTargetId = null;
-        c.finFlare = 0;
-      }
+      if (c.socialState === "rivalry") { c.socialState = "idle"; c.socialTargetId = null; c.finFlare = 0; }
     }
     this.addLog(message);
     this.emit("crisis_resolved", { old, message, rewardPearls });
@@ -468,9 +473,9 @@ export class SeaMonkeySim {
     const hasGen2 = this.creatures.some(c => c.gen >= 2);
 
     let next = this.epoch;
-    if (this.epoch === 1 && pop >= 4 && this.pearls >= 10) next = 2;
-    else if (this.epoch === 2 && pop >= 6 && hasCouple && this.pearls >= 30) next = 3;
-    else if (this.epoch === 3 && pop >= 8 && hasGen2 && this.pearls >= 60) next = 4;
+    if (this.epoch === 1 && pop >= 5 && this.pearls >= 10) next = 2;
+    else if (this.epoch === 2 && pop >= 7 && hasCouple && this.pearls >= 30) next = 3;
+    else if (this.epoch === 3 && pop >= 9 && hasGen2 && this.pearls >= 60) next = 4;
 
     if (next > this.epoch) this.setEpoch(next);
   }
@@ -486,7 +491,7 @@ export class SeaMonkeySim {
       if (adult) {
         adult.isRoyal = true;
         adult.accessory = "crown";
-        this.addDiary(adult, "Wurde zum Oberhaupt des Burg-Königreichs gekrönt!");
+        this.addDiary(adult, "Wurde zum Oberhaupt des gotischen Burg-Königreichs gekrönt!");
         this.addLog(`${adult.name} trägt nun die goldene Retro-Krone!`);
       }
     }
@@ -516,10 +521,32 @@ export class SeaMonkeySim {
       this.resolveCrisis("Das Becken ist wieder wohlig warm! (+10 Perlen)", 10);
     }
 
-    const algaeDrain = this.activeCrisis?.type === "algenbluete" ? 0.35 : 0.04;
-    const snailBonus = this.snailTamed ? 0.06 : 0;
+    const algaeDrain = this.activeCrisis?.type === "algenbluete" ? 0.35 : 0.035;
+    const snailBonus = this.snailTamed ? 0.05 : 0;
+    const seagrassBonus = this.seagrassPlots.reduce((acc, p) => acc + p.growth * 0.018, 0);
     this.waterQuality = clamp(this.waterQuality + (snailBonus - algaeDrain) * dt, 25, 100);
-    this.oxygen = clamp(this.oxygen - 0.03 * dt + 0.02 * dt, 35, 100);
+    this.oxygen = clamp(this.oxygen + (seagrassBonus - 0.02 + 0.02) * dt, 35, 100);
+
+    // Move pond snail gently along the open sandy riverbed
+    if (this.snail.active) {
+      this.snail.angle += dt * 0.14;
+      const nx = Math.cos(this.snail.angle) * 1.25 - 0.15;
+      const nz = 0.85 + Math.sin(this.snail.angle * 1.15) * 0.38;
+      const dx = nx - this.snail.x;
+      const dz = nz - this.snail.z;
+      if (Math.hypot(dx, dz) > 0.0005) {
+        this.snail.rotY = Math.atan2(dx, dz);
+      }
+      this.snail.x = nx;
+      this.snail.z = nz;
+    }
+
+    // Grow seagrass plots gently over time when tended
+    for (const p of this.seagrassPlots) {
+      if (p.growth < 1.0) {
+        p.growth = Math.min(1.0, p.growth + dt * 0.018);
+      }
+    }
 
     if (this.aufzuchtStep >= 3) {
       if (!this.activeCrisis) {
@@ -533,12 +560,11 @@ export class SeaMonkeySim {
       }
     }
 
-    // Food flakes drifting gently down with organic water current
     for (const f of this.foodPellets) {
       if (f.eaten) continue;
-      f.y = Math.max(0.28, f.y + f.vy * dt);
-      f.x += Math.sin(this.simTime * 1.4 + f.id * 20) * 0.05 * dt;
-      f.z += Math.cos(this.simTime * 1.1 + f.id * 17) * 0.04 * dt;
+      f.y = Math.max(0.20, f.y + f.vy * dt);
+      f.x += Math.sin(this.simTime * 1.4 + f.id * 20) * 0.04 * dt;
+      f.z += Math.cos(this.simTime * 1.1 + f.id * 17) * 0.03 * dt;
     }
     this.foodPellets = this.foodPellets.filter(f => !f.eaten);
 
@@ -562,37 +588,60 @@ export class SeaMonkeySim {
 
   _getStageParams(stage) {
     switch (stage) {
-      case "Larve":     return { spdMult: 1.24, cadence: 1.65, radius: 0.22 };
-      case "Kind":      return { spdMult: 1.12, cadence: 1.32, radius: 0.32 };
-      case "Älteste/r": return { spdMult: 0.68, cadence: 0.72, radius: 0.56 };
-      default:          return { spdMult: 0.96, cadence: 1.00, radius: 0.45 };
+      case "Larve":     return { spdMult: 1.15, cadence: 1.55, radius: 0.14 };
+      case "Kind":      return { spdMult: 1.05, cadence: 1.25, radius: 0.22 };
+      case "Älteste/r": return { spdMult: 0.70, cadence: 0.78, radius: 0.34 };
+      default:          return { spdMult: 0.94, cadence: 1.00, radius: 0.30 };
     }
   }
 
   _updateCreature(c, dt, phase) {
-    // 1. Noticeable Age & Growth Progression (Larve -> Kind -> Erwachsen -> Älteste/r)
-    c.age += dt * 0.75;
-    if (c.stage === "Larve" && c.age >= 18) {
-      c.stage = "Kind";
-      this.addDiary(c, "Ist zu einem flinken Sea-Monkey-Kind herangewachsen!");
-      this.emit("stage_up", c);
-    } else if (c.stage === "Kind" && c.age >= 46) {
-      c.stage = "Erwachsen";
-      this.addDiary(c, "Ist nun ausgewachsen und bereit für Abenteuer & Familie!");
-      this.emit("stage_up", c);
-    } else if (c.stage === "Erwachsen" && c.age >= 220) {
-      c.stage = "Älteste/r";
-      this.addDiary(c, "Trägt nun silberne Flossenspitzen als weise/r Älteste/r des Beckens.");
-      this.emit("stage_up", c);
+    c.age += dt;
+    const prevStage = c.stage;
+    if (c.age >= 240) c.stage = "Älteste/r";
+    else if (c.age >= 46) c.stage = "Erwachsen";
+    else if (c.age >= 12) c.stage = "Kind";
+    else c.stage = "Larve";
+
+    if (c.stage !== prevStage) {
+      this.addDiary(c, `Ist herangewachsen: jetzt ${c.stage}!`);
+      this.addLog(`${c.name} ist jetzt ${c.stage}!`);
+      this.emit("stage_up", { creature: c });
     }
 
-    // Needs
-    c.hunger = clamp(c.hunger - dt * 0.22, 10, 100);
-    const moodTarget = (this.waterQuality * 0.5 + this.oxygen * 0.3 + c.hunger * 0.2);
-    c.mood += (moodTarget - c.mood) * dt * 0.08;
-    c.energy = phase === "night"
-      ? clamp(c.energy + dt * 1.1, 10, 100)
-      : clamp(c.energy - dt * 0.14, 15, 100);
+    // Pregnancy progression -> Baby birth!
+    if (c.pregnant && c.gender === "F") {
+      c.pregnancyTimer -= dt;
+      if (c.pregnancyTimer <= 0) {
+        c.pregnant = false;
+        const partner = this.creatures.find(o => o.id === c.partnerId);
+        if (this.creatures.length < 16) {
+          const baby = this.createCreature({
+            gen: Math.max(c.gen, partner ? partner.gen : c.gen) + 1,
+            stage: "Larve",
+            age: 0,
+            body: Math.random() < 0.5 ? c.bodyColor : (partner ? partner.bodyColor : c.bodyColor),
+            crest: Math.random() < 0.5 ? c.crestColor : (partner ? partner.crestColor : c.crestColor),
+            parentIds: partner ? [c.id, partner.id] : [c.id],
+            x: c.x + (Math.random() - 0.5) * 0.25,
+            y: Math.max(0.35, c.y),
+            z: c.z + (Math.random() - 0.5) * 0.25,
+          });
+          c.childrenIds.push(baby.id);
+          if (partner) partner.childrenIds.push(baby.id);
+          this.pearls += 6;
+          this.setBubble(c, "heart", 5);
+          this.addDiary(c, `Hat das kleine Baby ${baby.name} zur Welt gebracht!`);
+          if (partner) this.addDiary(partner, `Stolzer Vater von Baby ${baby.name}!`);
+          this.addLog(`👶 Nachwuchs! ${c.name}${partner ? " & " + partner.name : ""} begrüßen Baby ${baby.name} (Gen ${baby.gen})!`);
+          this.emit("birth", { baby, parents: partner ? [c, partner] : [c] });
+        }
+      }
+    }
+
+    c.hunger = clamp(c.hunger - 0.14 * dt, 18, 100);
+    const envOk = (this.waterQuality > 60 && this.oxygen > 55 && this.temperature > 19.5);
+    c.mood = clamp(c.mood + (envOk ? 0.08 : -0.25) * dt, 20, 100);
 
     if (c.bubbleTimer > 0) {
       c.bubbleTimer -= dt;
@@ -601,178 +650,170 @@ export class SeaMonkeySim {
 
     if (c.socialTimer > 0) {
       c.socialTimer -= dt;
-      if (c.socialTimer <= 0 && c.socialState !== "rivalry") {
+      if (c.socialTimer <= 0) {
+        if (c.socialState === "snail_ride" && this.snail.riderId === c.id) {
+          this.snail.riderId = null;
+        }
         c.socialState = "idle";
         c.socialTargetId = null;
+        c.plotId = null;
+        c.finFlare = 0;
       }
     }
 
     const sp = this._getStageParams(c.stage);
-    let desiredSpd = (phase === "night" ? 0.26 : 0.62) * sp.spdMult;
-    let targetFlare = 0;
 
-    // 2. Priority 1: Food foraging with quick darting & gentle nibble!
+    // SPECIAL LOCOMOTION: SNAIL RIDING!
+    if (c.socialState === "snail_ride" && this.snail.active) {
+      c.locomotion = "ride";
+      const targetX = this.snail.x;
+      const targetY = 0.29; // right on top of the snail's spiral shell!
+      const targetZ = this.snail.z;
+      c.x += (targetX - c.x) * Math.min(1, dt * 6.5);
+      c.y += (targetY - c.y) * Math.min(1, dt * 6.5);
+      c.z += (targetZ - c.z) * Math.min(1, dt * 6.5);
+      c.rotY = wrapAngle(c.rotY + wrapAngle(this.snail.rotY - c.rotY) * Math.min(1, dt * 5.0));
+      c.pitch += (0 - c.pitch) * Math.min(1, dt * 6);
+      c.roll += (0 - c.roll) * Math.min(1, dt * 6);
+      c.swimPhase += dt * 4.5;
+      c.swimSpeed = 0.15;
+      c.activity = "Reitet fröhlich auf der Wasserschnecke!";
+      return;
+    }
+
+    // 1. Food-seeking
     let targetFood = null;
-    if (this.foodPellets.length > 0 && c.hunger < 94) {
+    if (this.foodPellets.length > 0 && c.hunger < 97 && c.socialState !== "rivalry") {
       let bestD = 999;
       for (const f of this.foodPellets) {
         if (f.eaten) continue;
         const d = Math.hypot(f.x - c.x, f.y - c.y, f.z - c.z);
         if (d < bestD) { bestD = d; targetFood = f; }
       }
-    }
-
-    if (targetFood) {
-      c.tx = targetFood.x;
-      c.ty = targetFood.y;
-      c.tz = targetFood.z;
-      desiredSpd = 1.18 * sp.spdMult;
-      c.activity = "Flitzt zum Futterflöckchen";
-      if (Math.hypot(targetFood.x - c.x, targetFood.y - c.y, targetFood.z - c.z) < 0.30) {
-        targetFood.eaten = true;
-        c.hunger = clamp(c.hunger + 34, 0, 100);
-        c.mood = clamp(c.mood + 8, 0, 100);
-        c.burstTimer = 0.6;
-        c.bubbleIcon = "food";
-        c.bubbleTimer = 1.8;
-      }
-    } else if (c.socialState === "rivalry" && c.socialTargetId) {
-      // Natural Clan-Zoff: fin-flared tight circling face-off!
-      const rival = this.creatures.find(o => o.id === c.socialTargetId);
-      if (rival) {
-        targetFlare = 1.0;
-        const ang = this.simTime * 2.4 + (c.id % 2) * Math.PI;
-        const mx = (c.x + rival.x) * 0.5;
-        const mz = (c.z + rival.z) * 0.5;
-        c.tx = clamp(mx + Math.cos(ang) * 0.45, -1.8, 1.8);
-        c.ty = 1.25 + Math.sin(this.simTime * 3.0 + c.id) * 0.16;
-        c.tz = clamp(mz + Math.sin(ang) * 0.45, -0.8, 1.1);
-        desiredSpd = 1.15 * sp.spdMult;
-      }
-    } else if (c.socialState === "nuzzle" && c.socialTargetId) {
-      // Gentle courtship circling & nuzzling face-to-face!
-      const partner = this.creatures.find(o => o.id === c.socialTargetId);
-      if (partner) {
-        const ang = this.simTime * 0.9 + (c.id > partner.id ? Math.PI : 0);
-        const mx = clamp((c.x + partner.x) * 0.5, -1.6, 1.6);
-        const my = clamp((c.y + partner.y) * 0.5, 0.9, 1.9);
-        const mz = clamp((c.z + partner.z) * 0.5, -0.6, 1.1);
-        c.tx = mx + Math.cos(ang) * 0.28;
-        c.ty = my + Math.sin(this.simTime * 1.3 + c.id) * 0.08;
-        c.tz = mz + Math.sin(ang) * 0.28;
-        desiredSpd = 0.46 * sp.spdMult;
-        c.activity = `Kuschelt & flirtet mit ${partner.name}`;
-      }
-    } else if (c.socialState === "pair_swim" && c.socialTargetId) {
-      // Synchronized side-by-side swimming curve!
-      const partner = this.creatures.find(o => o.id === c.socialTargetId);
-      if (partner) {
-        const leader = c.id < partner.id;
-        if (leader) {
-          c.retargetTimer -= dt;
-          if (c.retargetTimer <= 0) {
-            c.retargetTimer = 3.5 + Math.random() * 3.0;
-            c.tx = (Math.random() - 0.5) * 3.0;
-            c.ty = 0.95 + Math.random() * 0.95;
-            c.tz = (Math.random() - 0.5) * 1.6 + 0.2;
-          }
-        } else {
-          // Swim gracefully right beside partner!
-          const sideX = Math.cos(partner.rotY) * 0.34;
-          const sideZ = -Math.sin(partner.rotY) * 0.34;
-          c.tx = clamp(partner.x + sideX, -2.1, 2.1);
-          c.ty = clamp(partner.y + 0.06, 0.65, 2.2);
-          c.tz = clamp(partner.z + sideZ, -1.0, 1.35);
+      if (targetFood) {
+        c.tx = targetFood.x; c.ty = targetFood.y; c.tz = targetFood.z;
+        c.activity = "Schwimmt zum Futter";
+        if (bestD < 0.22) {
+          targetFood.eaten = true;
+          c.hunger = Math.min(100, c.hunger + 34);
+          c.mood = Math.min(100, c.mood + 8);
+          this.setBubble(c, "food", 2.2);
         }
-        desiredSpd = 0.60 * sp.spdMult;
-        c.activity = `Schwimmt Seite an Seite mit ${partner.name}`;
-      }
-    } else if (c.socialState === "escort_child" && c.socialTargetId) {
-      // Parent escorts their tiny Larve/Kind gently!
-      const child = this.creatures.find(o => o.id === c.socialTargetId);
-      if (child) {
-        c.tx = clamp(child.x + Math.sin(this.simTime * 0.8) * 0.38, -2.0, 2.0);
-        c.ty = clamp(child.y + 0.16, 0.68, 2.1);
-        c.tz = clamp(child.z + Math.cos(this.simTime * 0.8) * 0.38, -1.0, 1.3);
-        desiredSpd = 0.56 * sp.spdMult;
-        c.activity = `Begleitet Klein-${child.name} durchs Becken`;
-      }
-    } else if (c.socialState === "bubble_surf") {
-      // Joyful spiraling up the right-side airstone bubble column (x~1.85, z~-0.65)
-      const ang = this.simTime * 2.2 + c.phaseOffset;
-      const climb = 0.7 + ((this.simTime * 0.5 + c.phaseOffset) % 1.4);
-      c.tx = 1.75 + Math.cos(ang) * 0.38;
-      c.ty = climb;
-      c.tz = -0.55 + Math.sin(ang) * 0.38;
-      desiredSpd = 0.85 * sp.spdMult;
-      c.activity = "Surft im aufsteigenden Blubber-Strom";
-    } else {
-      // Standard daily routine
-      c.retargetTimer -= dt;
-      if (c.retargetTimer <= 0) {
-        c.retargetTimer = (c.stage === "Larve" ? 1.6 : 3.2) + Math.random() * 3.8;
-        this._pickRoutineTarget(c, phase);
       }
     }
 
-    c.finFlare += (targetFlare - c.finFlare) * Math.min(1, dt * 4.5);
+    // 2. Social & Co-Op Steering
+    if (!targetFood) {
+      if (c.socialState === "plant_seagrass" && c.plotId != null) {
+        const plot = this.seagrassPlots.find(p => p.id === c.plotId);
+        if (plot) {
+          const distP = Math.hypot(c.tx - c.x, c.tz - c.z);
+          if (distP < 0.22 && c.y < 0.36) {
+            c.locomotion = "plant";
+            plot.growth = Math.min(1.0, plot.growth + dt * 0.06);
+            c.rotY = wrapAngle(c.rotY + wrapAngle(Math.atan2(plot.x - c.x, plot.z - c.z) - c.rotY) * Math.min(1, dt * 5));
+            c.vx *= 0.8; c.vy *= 0.8; c.vz *= 0.8;
+            c.y += (0.21 - c.y) * Math.min(1, dt * 4);
+            c.pitch += (0 - c.pitch) * Math.min(1, dt * 5);
+            c.roll *= 0.85;
+            c.swimPhase += dt * 4.2;
+            c.swimSpeed = 0.08;
+            return;
+          }
+        }
+      } else if (c.socialState === "pair_swim" && c.socialTargetId) {
+        const mate = this.creatures.find(o => o.id === c.socialTargetId);
+        if (mate) {
+          const sideSign = c.id < mate.id ? -1 : 1;
+          c.tx = clamp(mate.x + Math.cos(mate.rotY) * 0.26 * sideSign, -2.2, 2.2);
+          c.ty = clamp(mate.y + Math.sin(this.simTime * 1.4 + c.phaseOffset) * 0.08, 0.45, 2.1);
+          c.tz = clamp(mate.z - Math.sin(mate.rotY) * 0.26 * sideSign, -1.0, 1.35);
+          c.activity = `Schwimmt Seite an Seite mit ${mate.name}`;
+        }
+      } else if (c.socialState === "flirt" && c.socialTargetId) {
+        const mate = this.creatures.find(o => o.id === c.socialTargetId);
+        if (mate) {
+          const ang = this.simTime * 1.9 + (c.id < mate.id ? 0 : Math.PI);
+          const midX = (c.x + mate.x) * 0.5;
+          const midZ = (c.z + mate.z) * 0.5;
+          c.tx = clamp(midX + Math.cos(ang) * 0.34, -2.1, 2.1);
+          c.ty = clamp(mate.y + Math.sin(ang * 2) * 0.12, 0.55, 2.0);
+          c.tz = clamp(midZ + Math.sin(ang) * 0.34, -0.9, 1.3);
+          c.activity = `Tanzt verliebt mit ${mate.name}`;
+        }
+      } else if (c.socialState === "rivalry" && c.socialTargetId) {
+        const foe = this.creatures.find(o => o.id === c.socialTargetId);
+        if (foe) {
+          const dx = foe.x - c.x;
+          const dz = foe.z - c.z;
+          const d = Math.hypot(dx, dz) || 0.01;
+          const desiredDist = 0.48;
+          c.tx = foe.x - (dx / d) * desiredDist;
+          c.ty = clamp(foe.y, 0.55, 1.8);
+          c.tz = foe.z - (dz / d) * desiredDist;
+          c.finFlare = Math.min(1, c.finFlare + dt * 2.5);
+        }
+      } else {
+        const dist = Math.hypot(c.tx - c.x, c.ty - c.y, c.tz - c.z);
+        if (dist < 0.28 || Math.random() < 0.008) {
+          this._pickRoutineTarget(c, phase);
+        }
+      }
+    }
 
-    // 3. Smooth organic 3D steering + gentle separation from neighbors & back cliffs
-    let dx = c.tx - c.x;
-    let dy = c.ty - c.y;
-    let dz = c.tz - c.z;
+    // 3. Smooth Organic Aquatic Steering
+    const dx = c.tx - c.x;
+    const dy = c.ty - c.y;
+    const dz = c.tz - c.z;
     const dist = Math.hypot(dx, dy, dz) || 0.001;
 
-    // Gentle speed burst for tiny Larven/Kinder (authentic wriggle-pause cadence!)
-    let burstMult = 1.0;
-    if (c.stage === "Larve" || c.stage === "Kind") {
-      burstMult = 0.72 + 0.52 * Math.max(0, Math.sin(this.simTime * 2.6 + c.phaseOffset));
-    }
+    const baseSpd = (targetFood ? 0.85 : (phase === "night" ? 0.16 : 0.42)) * sp.spdMult;
+    const speedFactor = clamp(dist / 0.55, 0.22, 1.0);
+    let desiredVx = (dx / dist) * baseSpd * speedFactor;
+    let desiredVy = (dy / dist) * baseSpd * speedFactor;
+    let desiredVz = (dz / dist) * baseSpd * speedFactor;
 
-    let desiredVx = (dx / dist) * Math.min(desiredSpd * burstMult, dist * 0.95);
-    let desiredVy = (dy / dist) * Math.min(desiredSpd * 0.65 * burstMult, dist * 0.75);
-    let desiredVz = (dz / dist) * Math.min(desiredSpd * burstMult, dist * 0.95);
+    const wander = (phase === "night" ? 0.03 : 0.09) * sp.spdMult;
+    desiredVx += Math.sin(this.simTime * 0.9 + c.phaseOffset) * wander;
+    desiredVy += Math.cos(this.simTime * 0.7 + c.phaseOffset * 1.3) * wander * 0.55;
+    desiredVz += Math.cos(this.simTime * 0.8 + c.phaseOffset * 0.7) * wander;
 
-    // Soft neighbor separation so creatures never clip through each other
+    // Gentle separation
     for (const o of this.creatures) {
       if (o.id === c.id) continue;
-      const sx = c.x - o.x;
-      const sy = c.y - o.y;
-      const sz = c.z - o.z;
+      const sx = c.x - o.x, sy = c.y - o.y, sz = c.z - o.z;
       const sd = Math.hypot(sx, sy, sz);
-      const minSep = (c.socialState === "nuzzle" && o.id === c.socialTargetId) ? 0.24 : 0.42;
+      const minSep = (c.socialState === "pair_swim" && o.id === c.socialTargetId) ? 0.22 : (sp.radius + 0.16);
       if (sd > 0.001 && sd < minSep) {
-        const push = (minSep - sd) * 1.4;
+        const push = (minSep - sd) * 1.6;
         desiredVx += (sx / sd) * push;
-        desiredVy += (sy / sd) * push * 0.5;
+        desiredVy += (sy / sd) * push * 0.6;
         desiredVz += (sz / sd) * push;
       }
     }
 
-    // Soft avoidance of back-left & back-right craggy cliffs (z < -0.55 and |x| > 1.1)
-    if (c.z < -0.45 && Math.abs(c.x) > 1.05) {
-      desiredVz += 0.65;
-      desiredVx -= Math.sign(c.x) * 0.35;
+    if (c.z < -0.55 && Math.abs(c.x) > 1.15) {
+      desiredVz += 0.55;
+      desiredVx -= Math.sign(c.x) * 0.30;
     }
 
-    const accel = c.stage === "Älteste/r" ? 2.1 : 3.2;
+    const accel = c.stage === "Älteste/r" ? 2.2 : 3.2;
     c.vx += (desiredVx - c.vx) * Math.min(1, dt * accel);
     c.vy += (desiredVy - c.vy) * Math.min(1, dt * accel);
     c.vz += (desiredVz - c.vz) * Math.min(1, dt * accel);
 
-    c.x = clamp(c.x + c.vx * dt, -2.35, 2.35);
-    c.y = clamp(c.y + c.vy * dt, 0.44, 2.28);
-    c.z = clamp(c.z + c.vz * dt, -1.15, 1.42);
+    c.x = clamp(c.x + c.vx * dt, -2.42, 2.42);
+    c.y = clamp(c.y + c.vy * dt, 0.21, 2.28);
+    c.z = clamp(c.z + c.vz * dt, -1.18, 1.48);
 
     const horizSpd = Math.hypot(c.vx, c.vz);
     const totalSpd = Math.hypot(c.vx, c.vy, c.vz);
     c.swimSpeed = totalSpd;
+    c.locomotion = (c.y <= 0.30 && Math.abs(c.vy) < 0.08) ? "walk" : "swim";
 
-    // Advance sinusoidal body-wave phase proportional to true forward speed!
-    c.swimPhase += dt * (2.6 + totalSpd * 6.8) * sp.cadence;
+    c.swimPhase += dt * (2.4 + totalSpd * 6.2) * sp.cadence;
 
-    // Smooth yaw + natural banking roll into turns + pitch into climbs/dives!
-    if (horizSpd > 0.03) {
+    if (horizSpd > 0.025) {
       const targetRot = Math.atan2(c.vx, c.vz);
       const diff = wrapAngle(targetRot - c.rotY);
       const turnStep = diff * Math.min(1, dt * (c.stage === "Älteste/r" ? 3.2 : 4.8));
@@ -782,12 +823,11 @@ export class SeaMonkeySim {
       c.turnRate *= 0.9;
     }
 
-    const targetPitch = clamp(-Math.atan2(c.vy, Math.max(0.18, horizSpd)) * 0.65, -0.45, 0.45);
-    const targetRoll = clamp(-c.turnRate * 0.22, -0.38, 0.38);
+    const targetPitch = c.locomotion === "walk" ? 0.05 : clamp(-Math.atan2(c.vy, Math.max(0.18, horizSpd)) * 0.65, -0.45, 0.45);
+    const targetRoll = c.locomotion === "walk" ? 0 : clamp(-c.turnRate * 0.20, -0.35, 0.35);
     c.pitch += (targetPitch - c.pitch) * Math.min(1, dt * 4.5);
     c.roll += (targetRoll - c.roll) * Math.min(1, dt * 5.0);
 
-    // 4. Periodic Social & Work Events
     c.socialCooldown -= dt;
     if (c.socialCooldown <= 0 && phase !== "night") {
       c.socialCooldown = 9 + Math.random() * 10;
@@ -797,18 +837,18 @@ export class SeaMonkeySim {
 
   _pickRoutineTarget(c, phase) {
     if (this.activeCrisis?.type === "kaeltewelle") {
-      c.tx = (Math.random() - 0.5) * 1.1;
-      c.ty = 0.72 + Math.random() * 0.45;
-      c.tz = -0.15 + (Math.random() - 0.5) * 0.7;
+      c.tx = 0.35 + (Math.random() - 0.5) * 0.9;
+      c.ty = 0.55 + Math.random() * 0.45;
+      c.tz = -0.35 + (Math.random() - 0.5) * 0.5;
       c.activity = "Kuschelt sich wegen Kälte an die Burg";
       return;
     }
 
     if (phase === "night") {
-      const homeX = c.homeSlot === 0 ? -1.45 : c.homeSlot === 1 ? 1.45 : 0.0;
-      const homeZ = c.homeSlot !== null ? 0.55 : -0.15;
+      const homeX = c.homeSlot === 0 ? -1.45 : c.homeSlot === 1 ? 1.45 : 0.35;
+      const homeZ = c.homeSlot !== null ? 0.55 : -0.35;
       c.tx = homeX + (Math.random() - 0.5) * 0.55;
-      c.ty = 0.48 + Math.random() * 0.24;
+      c.ty = 0.25 + Math.random() * 0.22;
       c.tz = homeZ + (Math.random() - 0.5) * 0.45;
       c.socialState = "sleep";
       c.activity = "Ruht friedlich am Flussbett";
@@ -817,168 +857,155 @@ export class SeaMonkeySim {
 
     if (c.socialState === "sleep") c.socialState = "idle";
 
-    // Tiny Larven & Kinder naturally gravitate near their parents or sunlit valley!
-    if ((c.stage === "Larve" || c.stage === "Kind") && c.parentIds.length > 0 && Math.random() < 0.55) {
+    if ((c.stage === "Larve" || c.stage === "Kind") && c.parentIds.length > 0 && Math.random() < 0.5) {
       const parent = this.creatures.find(o => o.id === c.parentIds[0]);
       if (parent) {
-        c.tx = clamp(parent.x + (Math.random() - 0.5) * 0.85, -2.0, 2.0);
-        c.ty = clamp(parent.y + (Math.random() - 0.5) * 0.35, 0.55, 1.9);
-        c.tz = clamp(parent.z + (Math.random() - 0.5) * 0.75, -0.8, 1.3);
+        c.tx = clamp(parent.x + (Math.random() - 0.5) * 0.75, -2.1, 2.1);
+        c.ty = clamp(parent.y + (Math.random() - 0.5) * 0.30, 0.35, 1.9);
+        c.tz = clamp(parent.z + (Math.random() - 0.5) * 0.65, -0.8, 1.3);
         c.activity = `Tummelt sich neugierig bei ${parent.name}`;
         return;
       }
     }
 
     if (phase === "morning") {
-      c.tx = (Math.random() - 0.5) * 3.4;
-      c.ty = 1.15 + Math.random() * 0.85;
-      c.tz = (Math.random() - 0.5) * 1.8 + 0.2;
-      c.activity = "Gleitflug im warmen Morgenlicht";
+      c.tx = (Math.random() - 0.5) * 3.8;
+      c.ty = 0.95 + Math.random() * 1.05;
+      c.tz = (Math.random() - 0.5) * 2.0 + 0.15;
+      c.activity = "Schwimmt durch das warme Morgenlicht";
     } else if (phase === "work") {
-      c.tx = (Math.random() - 0.5) * 3.5;
-      c.ty = 0.58 + Math.random() * 0.75;
-      c.tz = (Math.random() - 0.5) * 1.9 + 0.15;
-      c.activity = c.trait === "Fleißig" ? "Inspiziert die verwitterte Burg" : "Sucht Perlen zwischen Moos & Kieseln";
-    } else if (phase === "social") {
-      if (Math.random() < 0.38) {
-        c.socialState = "bubble_surf";
-        c.socialTimer = 7 + Math.random() * 4;
-        c.activity = "Surft im Blubber-Strom";
-      } else {
-        c.tx = (Math.random() - 0.5) * 2.6;
-        c.ty = 1.0 + Math.random() * 0.9;
-        c.tz = (Math.random() - 0.5) * 1.5 + 0.25;
-        c.activity = "Tanzt im warmen Wasserlicht";
-      }
+      // Mix of graceful mid-water swimming and walking along the sandy riverbed!
+      const walkOnSand = Math.random() < 0.35;
+      c.tx = (Math.random() - 0.5) * 3.8;
+      c.ty = walkOnSand ? 0.22 : (0.65 + Math.random() * 1.15);
+      c.tz = (Math.random() - 0.5) * 1.9 + 0.25;
+      c.activity = walkOnSand ? "Spaziert über den Quarzsand" : pick(["Sammelt Perlen", "Erkundet das Treibholz", "Inspektiert die Steinburg"]);
     } else {
-      const partner = c.partnerId ? this.creatures.find(x => x.id === c.partnerId) : null;
-      if (partner) {
-        c.socialState = Math.random() < 0.5 ? "pair_swim" : "nuzzle";
-        c.socialTargetId = partner.id;
-        c.socialTimer = 9 + Math.random() * 5;
-        partner.socialState = c.socialState;
-        partner.socialTargetId = c.id;
-        partner.socialTimer = c.socialTimer;
-      } else {
-        c.tx = (Math.random() - 0.5) * 2.2;
-        c.ty = 0.85 + Math.random() * 0.75;
-        c.tz = (Math.random() - 0.5) * 1.2 + 0.2;
-        c.activity = "Abendrunde an der Steinburg";
-      }
+      c.tx = (Math.random() - 0.5) * 2.4;
+      c.ty = 0.65 + Math.random() * 0.75;
+      c.tz = 0.25 + (Math.random() - 0.5) * 1.1;
+      c.activity = "Abendlicher Schwarmtreff";
     }
   }
 
   _doSocialOrWork(c, phase) {
-    // 1. Gather a pearl during work/morning
-    if (phase === "work" && Math.random() < 0.52) {
-      const amt = c.trait === "Fleißig" ? 2 : 1;
-      this.pearls += amt;
-      c.bubbleIcon = "pearl";
-      c.bubbleTimer = 2.0;
-      if (Math.random() < 0.32) {
-        this.addDiary(c, `Hat ${amt} schimmernde Perle(n) im Flussbett entdeckt.`);
-      }
+    if (c.socialState !== "idle") return;
+
+    // 1. Playful Snail Riding!
+    if (this.snail.active && !this.snail.riderId && (c.stage === "Kind" || c.trait === "Frech" || c.trait === "Neugierig") && Math.random() < 0.34) {
+      this.snail.riderId = c.id;
+      c.socialState = "snail_ride";
+      c.socialTimer = 16 + Math.random() * 10;
+      c.mood = Math.min(100, c.mood + 12);
+      this.setBubble(c, "music", 3.5);
+      this.addDiary(c, "Ist quer durch das Becken auf der Wasserschnecke geritten!");
+      this.emit("snail_ride", { creature: c });
       return;
     }
 
-    // 2. Active Parent-Child Escort!
-    if (c.childrenIds.length > 0 && c.socialState === "idle" && Math.random() < 0.38) {
-      const child = this.creatures.find(o => c.childrenIds.includes(o.id) && (o.stage === "Larve" || o.stage === "Kind"));
-      if (child) {
-        c.socialState = "escort_child";
-        c.socialTargetId = child.id;
-        c.socialTimer = 8 + Math.random() * 4;
-        return;
-      }
-    }
-
-    // 3. Coupled Adults: Courtship Nuzzle or Synchronized Pair-Swim!
-    if (c.partnerId && c.socialState === "idle" && Math.random() < 0.45) {
-      const partner = this.creatures.find(o => o.id === c.partnerId);
-      if (partner && partner.socialState === "idle") {
-        const mode = Math.random() < 0.5 ? "nuzzle" : "pair_swim";
-        c.socialState = mode; c.socialTargetId = partner.id; c.socialTimer = 9;
-        partner.socialState = mode; partner.socialTargetId = c.id; partner.socialTimer = 9;
-        if (mode === "nuzzle") {
-          c.bubbleIcon = "heart"; c.bubbleTimer = 2.4;
-          partner.bubbleIcon = "heart"; partner.bubbleTimer = 2.4;
+    // 2. Cooperative Seagrass Farming! (2 Sea-Monkeys team up to plant/grow a seagrass field)
+    if (c.stage !== "Larve" && this.seagrassPlots.length < 6 && Math.random() < 0.28) {
+      const helper = this.creatures.find(o => o.id !== c.id && o.stage !== "Larve" && o.socialState === "idle");
+      if (helper) {
+        let plot = this.seagrassPlots.find(p => p.growth < 0.95);
+        if (!plot) {
+          // Pick an open sandy spot in the front/mid valley
+          const px = (Math.random() - 0.5) * 2.6;
+          const pz = 0.55 + Math.random() * 0.75;
+          plot = { id: this.nextPlotId++, x: px, z: pz, growth: 0.18, planters: [c.name, helper.name] };
+          this.seagrassPlots.push(plot);
+          this.pearls += 3;
+          this.addLog(`🌱 ${c.name} & ${helper.name} legen zusammen ein neues Seegras-Feld an!`);
         }
+        c.socialState = "plant_seagrass"; c.plotId = plot.id; c.socialTimer = 16;
+        c.tx = plot.x + 0.14; c.ty = 0.22; c.tz = plot.z;
+        c.activity = `Pflanzt mit ${helper.name} ein Seegras-Feld`;
+        helper.socialState = "plant_seagrass"; helper.plotId = plot.id; helper.socialTimer = 16;
+        helper.tx = plot.x - 0.14; helper.ty = 0.22; helper.tz = plot.z;
+        helper.activity = `Pflanzt mit ${c.name} ein Seegras-Feld`;
+        this.addDiary(c, `Hat zusammen mit ${helper.name} ein neues Seegras-Feld angelegt!`);
+        this.addDiary(helper, `Hat zusammen mit ${c.name} ein neues Seegras-Feld angelegt!`);
+        this.emit("seagrass_planted", { plot, a: c, b: helper });
         return;
       }
     }
 
-    // 4. Romance & Couple formation (for uncoupled adults!)
-    if ((c.stage === "Erwachsen" || c.stage === "Älteste/r") && !c.partnerId) {
-      const cand = this.creatures.find(o =>
-        o.id !== c.id && !o.partnerId &&
-        (o.stage === "Erwachsen" || o.stage === "Älteste/r") &&
-        o.gender !== c.gender
+    // 3. Pearl collecting
+    if (phase === "work" && c.stage !== "Larve" && Math.random() < 0.24) {
+      this.pearls += 2;
+      this.setBubble(c, "pearl", 2.8);
+      this.addDiary(c, "Hat 2 glänzende Perlen am Quarzsand gefunden.");
+      this.checkEpochProgress();
+      return;
+    }
+
+    // 4. Romance, Pair-Swimming & Pregnancy
+    const isAdult = c.stage === "Erwachsen" || c.stage === "Älteste/r";
+    if (isAdult && c.partnerId) {
+      const mate = this.creatures.find(o => o.id === c.partnerId);
+      if (mate && mate.socialState === "idle") {
+        // Chance for female partner to become pregnant!
+        const female = c.gender === "F" ? c : (mate.gender === "F" ? mate : null);
+        if (female && !female.pregnant && female.stage === "Erwachsen" && this.creatures.length < 14 && Math.random() < 0.22) {
+          female.pregnant = true;
+          female.pregnancyTimer = 60;
+          this.setBubble(female, "heart", 4.5);
+          this.setBubble(c === female ? mate : c, "heart", 4.5);
+          this.addDiary(female, `Erwartet freudig Nachwuchs mit ${(c === female ? mate : c).name}!`);
+          this.addLog(`💛 ${female.name} erwartet ein Sea-Monkey-Baby!`);
+        }
+        c.socialState = "pair_swim"; c.socialTargetId = mate.id; c.socialTimer = 14;
+        mate.socialState = "pair_swim"; mate.socialTargetId = c.id; mate.socialTimer = 14;
+        this.setBubble(c, "heart", 2.8);
+        return;
+      }
+    } else if (isAdult && !c.partnerId) {
+      const candidate = this.creatures.find(o =>
+        o.id !== c.id && o.gender !== c.gender && !o.partnerId &&
+        (o.stage === "Erwachsen" || o.stage === "Älteste/r") && o.socialState === "idle"
       );
-      if (cand && Math.random() < 0.48) {
-        c.partnerId = cand.id;
-        cand.partnerId = c.id;
+      if (candidate && Math.random() < 0.35) {
+        c.partnerId = candidate.id;
+        candidate.partnerId = c.id;
         const slot = this.creatures.filter(x => x.homeSlot !== null).length % 2;
-        c.homeSlot = slot;
-        cand.homeSlot = slot;
-        c.socialState = "nuzzle"; c.socialTargetId = cand.id; c.socialTimer = 10;
-        cand.socialState = "nuzzle"; cand.socialTargetId = c.id; cand.socialTimer = 10;
-        c.bubbleIcon = "heart"; c.bubbleTimer = 3.2;
-        cand.bubbleIcon = "heart"; cand.bubbleTimer = 3.2;
-        this.addDiary(c, `Hat sich in ${cand.name} verliebt — ein neues Paar!`);
-        this.addDiary(cand, `Hat sich in ${c.name} verliebt — ein neues Paar!`);
-        this.addLog(`❤️ ${c.name} & ${cand.name} haben eine Familie gegründet!`);
-        this.emit("romance", { a: c, b: cand });
+        c.homeSlot = slot; candidate.homeSlot = slot;
+        c.socialState = "flirt"; c.socialTargetId = candidate.id; c.socialTimer = 12;
+        candidate.socialState = "flirt"; candidate.socialTargetId = c.id; candidate.socialTimer = 12;
+        this.setBubble(c, "heart", 4.0);
+        this.setBubble(candidate, "heart", 4.0);
+        this.addDiary(c, `Hat sich in ${candidate.name} verliebt!`);
+        this.addDiary(candidate, `Hat eine Familie mit ${c.name} gegründet!`);
+        this.addLog(`❤️ ${c.name} & ${candidate.name} sind jetzt ein Paar!`);
+        this.emit("romance", { a: c, b: candidate });
         return;
-      }
-    }
-
-    // 5. Coupled adults have Sea-Monkey babies (max 14 creatures)
-    if (c.partnerId && this.creatures.length < 14 && this.waterQuality > 60 && Math.random() < 0.24) {
-      const partner = this.creatures.find(o => o.id === c.partnerId);
-      if (partner) {
-        const baby = this.createCreature({
-          gen: Math.max(c.gen, partner.gen) + 1,
-          body: Math.random() < 0.5 ? c.bodyColor : partner.bodyColor,
-          crest: Math.random() < 0.5 ? c.crestColor : partner.crestColor,
-          parentIds: [c.id, partner.id],
-          stage: "Larve",
-          age: 0,
-          x: (c.x + partner.x) * 0.5,
-          y: (c.y + partner.y) * 0.5,
-          z: (c.z + partner.z) * 0.5,
-        });
-        c.childrenIds.push(baby.id);
-        partner.childrenIds.push(baby.id);
-        c.socialState = "escort_child"; c.socialTargetId = baby.id; c.socialTimer = 10;
-        c.bubbleIcon = "heart"; c.bubbleTimer = 2.8;
-        this.addDiary(c, `Nachwuchs! Klein-${baby.name} (Gen. ${baby.gen}) ist geschlüpft.`);
-        this.addDiary(partner, `Nachwuchs! Klein-${baby.name} (Gen. ${baby.gen}) ist geschlüpft.`);
-        this.addLog(`🐣 Nachwuchs im Becken: ${baby.name} (Eltern: ${c.name} & ${partner.name})!`);
-        this.emit("baby_born", baby);
       }
     }
   }
 
-  // ---------- PERSISTENCE ----------
+  // ---------- SAVE / LOAD ----------
   save() {
     try {
       const data = {
+        v: 3,
         aufzuchtStep: this.aufzuchtStep,
         day: this.day,
         hour: this.hour,
         lampMode: this.lampMode,
-        waterQuality: this.waterQuality,
         temperature: this.temperature,
+        waterQuality: this.waterQuality,
         oxygen: this.oxygen,
         pearls: this.pearls,
         epoch: this.epoch,
-        nextId: this.nextId,
         snailTamed: this.snailTamed,
+        snail: this.snail,
+        nextId: this.nextId,
+        nextPlotId: this.nextPlotId,
         creatures: this.creatures,
+        seagrassPlots: this.seagrassPlots,
         logs: this.logs,
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-    } catch {}
+    } catch (_) {}
   }
 
   load() {
@@ -986,23 +1013,31 @@ export class SeaMonkeySim {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const d = JSON.parse(raw);
-      if (!d || typeof d.aufzuchtStep !== "number") return false;
-      this.aufzuchtStep = d.aufzuchtStep;
-      this.day = d.day || 1;
-      this.hour = d.hour ?? 10.2;
+      if (!d || d.v !== 3) return false;
+      this.aufzuchtStep = d.aufzuchtStep ?? 0;
+      this.day = d.day ?? 1;
+      this.hour = d.hour ?? 10.5;
       this.lampMode = d.lampMode ?? 1;
-      this.waterQuality = d.waterQuality ?? 97;
       this.temperature = d.temperature ?? 23;
-      this.oxygen = d.oxygen ?? 95;
-      this.pearls = d.pearls ?? 0;
+      this.waterQuality = d.waterQuality ?? 94;
+      this.oxygen = d.oxygen ?? 92;
+      this.pearls = d.pearls ?? 6;
       this.epoch = d.epoch ?? 1;
+      this.snailTamed = d.snailTamed ?? true;
+      if (d.snail) this.snail = d.snail;
       this.nextId = d.nextId ?? 1;
-      this.snailTamed = !!d.snailTamed;
-      this.creatures = Array.isArray(d.creatures) ? d.creatures : [];
-      this.logs = Array.isArray(d.logs) ? d.logs : [];
+      this.nextPlotId = d.nextPlotId ?? 1;
+      this.creatures = d.creatures || [];
+      this.seagrassPlots = d.seagrassPlots || [];
+      this.logs = d.logs || [];
       return true;
-    } catch {
+    } catch (_) {
       return false;
     }
+  }
+
+  clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+    this.resetState();
   }
 }
