@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Sea-Monkeys · 1979</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2314100b' stroke='%23c8a96e' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle'%3E%F0%9F%91%91%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./lib/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap">
+    <canvas id="gl"></canvas>
+  </div>
+
+  <!-- Subtle Top Bar: Audio + Menu + Active Crisis Pill -->
+  <div id="top-bar">
+    <div id="top-left">
+      <button id="btn-menu" class="brass-icon-btn" title="Menü &amp; Optionen" aria-label="Menü">☰</button>
+      <button id="btn-audio" class="brass-icon-btn" title="Ton an/aus" aria-label="Ton">🔊</button>
+    </div>
+
+    <div id="crisis-pill" class="hidden" role="button" tabindex="0">
+      <span id="crisis-icon">⚠️</span>
+      <div class="crisis-text">
+        <div id="crisis-title">Algenblüte</div>
+        <div id="crisis-hint">Pipette nutzen oder Lampe dimmen</div>
+      </div>
+      <button id="crisis-action-btn" class="crisis-cta hidden">Aktion</button>
+    </div>
+
+    <div id="top-right">
+      <div id="pearl-badge" title="Gesammelte Perlen">
+        <span class="pearl-dot"></span>
+        <span id="pearl-count">0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Macro 1:1 Follow Banner (only visible when zoomed in / following) -->
+  <div id="macro-pill" class="hidden">
+    <span id="macro-label">1:1 Nahzoom</span>
+    <button id="btn-exit-macro">Übersicht</button>
+  </div>
+
+  <!-- Non-blocking Toast Notification -->
+  <div id="toast" class="hidden"></div>
+
+  <!-- Aufzucht 20-DM Ritual Card (compact bottom-floating banner during onboarding) -->
+  <div id="aufzucht-card" class="hidden">
+    <div class="aufzucht-badge">20-DM KOMPLETT-SET · 1979</div>
+    <div id="aufzucht-title">Schritt 1: Wasserreiniger</div>
+    <div id="aufzucht-desc">Gib Tütchen 1 ins frische Becken, um das Wasser kristallklar &amp; sauerstoffreich zu machen.</div>
+    <div class="aufzucht-actions">
+      <button id="btn-aufzucht-step" class="gold-btn">Tütchen 1 einstreuen</button>
+      <button id="btn-aufzucht-skip" class="ghost-btn">Überspringen</button>
+    </div>
+  </div>
+
+  <!-- Compact Creature Inspector Drawer (Terrarium dark-glass & brass) -->
+  <div id="inspector" class="hidden">
+    <div class="insp-header">
+      <div>
+        <div class="insp-name-row">
+          <span id="insp-name">Horst</span>
+          <span id="insp-badge" class="insp-tag">Erwachsen</span>
+        </div>
+        <div id="insp-sub" class="insp-sub">Fleißig · Generation 1</div>
+      </div>
+      <div class="insp-header-btns">
+        <button id="btn-insp-follow" class="small-gold-btn" title="1:1 Folgen">🔍 1:1</button>
+        <button id="btn-insp-close" class="brass-close" aria-label="Schließen">✕</button>
+      </div>
+    </div>
+
+    <div class="insp-routine" id="insp-routine">Aktiv: Sammelt Perlen bei der Burg</div>
+
+    <div class="insp-bars">
+      <div class="bar-item">
+        <span>Hunger</span>
+        <div class="bar-track"><div id="bar-hunger" class="bar-fill gold"></div></div>
+      </div>
+      <div class="bar-item">
+        <span>Stimmung</span>
+        <div class="bar-track"><div id="bar-mood" class="bar-fill teal"></div></div>
+      </div>
+      <div class="bar-item">
+        <span>Energie</span>
+        <div class="bar-track"><div id="bar-energy" class="bar-fill amber"></div></div>
+      </div>
+    </div>
+
+    <div class="insp-family" id="insp-family">Partner: noch ledig · Kinder: 0</div>
+
+    <div class="insp-diary-title">Tagebuch</div>
+    <ul class="insp-diary" id="insp-diary"></ul>
+  </div>
+
+  <!-- Minimalist Terrarium-Style Bottom HUD -->
+  <div id="bottom-hud">
+    <!-- Left: Brass Clock + Speed -->
+    <div id="clock-box" class="hud-panel">
+      <div class="clock-top">
+        <span id="clock-time">08:30</span>
+        <span id="clock-day">Tag 1</span>
+      </div>
+      <div id="clock-phase" class="clock-phase">Morgen · Aufwachen</div>
+      <div class="speed-row">
+        <button class="spd-btn" data-speed="0" title="Pause">⏸</button>
+        <button class="spd-btn active" data-speed="1" title="Normal">1×</button>
+        <button class="spd-btn" data-speed="3" title="Schnell">3×</button>
+        <button class="spd-btn" data-speed="6" title="Turbo">6×</button>
+      </div>
+    </div>
+
+    <!-- Center: Slim Dark-Glass & Brass Tool Dock -->
+    <div id="tool-dock" class="hud-panel">
+      <button class="tool-btn" id="tool-feed" title="Futterlöffel">
+        <span class="t-ico">🥄</span>
+        <span class="t-lbl">Futter</span>
+      </button>
+      <button class="tool-btn" id="tool-clean" title="Wasserpflege / Pipette">
+        <span class="t-ico">💧</span>
+        <span class="t-lbl">Pflege</span>
+      </button>
+      <button class="tool-btn" id="tool-bubble" title="Blubber-Pumpe">
+        <span class="t-ico">🫧</span>
+        <span class="t-lbl">Blubber</span>
+      </button>
+      <button class="tool-btn" id="tool-lamp" title="Schreibtischlampe (Dim/Warm/Wärme)">
+        <span class="t-ico">💡</span>
+        <span class="t-lbl" id="lbl-lamp">Warm</span>
+      </button>
+      <button class="tool-btn" id="tool-zoom" title="1:1 Nahzoom / Übersicht">
+        <span class="t-ico">🔍</span>
+        <span class="t-lbl">1:1</span>
+      </button>
+      <button class="tool-btn" id="tool-chronicle" title="Stammbaum &amp; Epochen">
+        <span class="t-ico">📖</span>
+        <span class="t-lbl">Chronik</span>
+      </button>
+    </div>
+
+    <!-- Right: Compact Brass Ecosystem Gauge -->
+    <div id="eco-box" class="hud-panel">
+      <div class="eco-epoch" id="eco-epoch">I · Ur-Schwarm</div>
+      <div class="eco-grid">
+        <div class="eco-stat" title="Temperatur"><span class="eco-k">🌡</span><span id="eco-temp">23°</span></div>
+        <div class="eco-stat" title="Wasserqualität"><span class="eco-k">✨</span><span id="eco-water">98%</span></div>
+        <div class="eco-stat" title="Sauerstoff"><span class="eco-k">O₂</span><span id="eco-o2">95%</span></div>
+        <div class="eco-stat" title="Bewohner"><span class="eco-k">👑</span><span id="eco-pop">0</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Title Overlay (Terrarium Style — transparent dark glass over LIVE 3D aquarium!) -->
+  <div id="title-overlay">
+    <div class="title-card">
+      <div class="title-eyebrow">DIE WUNDERBARE WELT DER LEBENDEN</div>
+      <h1 class="title-main">Sea-Monkeys · 1979</h1>
+      <p class="title-sub">Ziehe deine Retro-Urzeitkrebse im Messing-Aquarium auf, tauche im 1:1-Nahzoom auf Augenhöhe ein und begleite ganze Generationen durch Epochen &amp; Becken-Krisen.</p>
+      <div class="title-actions">
+        <button id="btn-start-game" class="gold-btn big">Becken öffnen</button>
+      </div>
+      <div class="title-hint">Drehen: 1 Finger · 1:1 Nahzoom: Pinch oder 🔍 · Tier antippen: Tagebuch</div>
+    </div>
+  </div>
+
+  <!-- Chronicle / Stammbaum / Epochs Modal -->
+  <div id="modal-chronicle" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Chronik &amp; Stammbaum</h2>
+        <button id="btn-close-chronicle" class="brass-close">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="tab-btn active" data-tab="epochs">Epochen</button>
+        <button class="tab-btn" data-tab="tree">Stammbaum</button>
+        <button class="tab-btn" data-tab="log">Becken-Log</button>
+      </div>
+      <div id="tab-epochs" class="tab-body"></div>
+      <div id="tab-tree" class="tab-body hidden"></div>
+      <div id="tab-log" class="tab-body hidden"></div>
+    </div>
+  </div>
+
+  <!-- Menu Modal -->
+  <div id="modal-menu" class="modal-backdrop hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2>Aquarium-Optionen</h2>
+        <button id="btn-close-menu" class="brass-close">✕</button>
+      </div>
+      <div class="menu-body">
+        <p class="menu-info"><strong>Sea-Monkeys · 1979</strong> (v0.1)<br/>Fortschritt wird automatisch gespeichert.</p>
+        <button id="btn-menu-crisis" class="ghost-btn full">Zufalls-Ereignis testen</button>
+        <button id="btn-menu-reset" class="danger-btn full">Neues Becken starten (Reset)</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
