@@ -25,6 +25,32 @@ const CREST_PALETTE = [
   "#4c88cc", // ocean azure fin
 ];
 
+
+export const SKIN_TONES = [
+  { id: "porcelainPeach", label: "Porzellan", hex: 0xfff8f4 },
+  { id: "fairWarm",       label: "Hell-Warm", hex: 0xf7e7dc },
+  { id: "goldenOlive",    label: "Gold-Olive", hex: 0xe6d0ba },
+  { id: "sunKissedTan",   label: "Sonnengebräunt", hex: 0xd4b298 },
+  { id: "warmBronze",     label: "Warm-Bronze", hex: 0xbc9478 },
+];
+
+export const HAIR_COLORS = [
+  { id: "naturalBlonde",    label: "Naturblond",    hex: 0xdcc498 },
+  { id: "strawberryAuburn", label: "Kupfer-Blond",  hex: 0xb87654 },
+  { id: "richChestnut",     label: "Kastanienbraun", hex: 0x6b4732 },
+  { id: "darkEspresso",     label: "Dunkelbraun",   hex: 0x35261e },
+  { id: "silverMist",       label: "Silberblond",   hex: 0xd8dce4 },
+];
+
+export const EYE_COLORS = [
+  { id: "blue",  label: "Ozeanblau" },
+  { id: "green", label: "Smaragdgrün" },
+  { id: "hazel", label: "Haselnuss" },
+  { id: "amber", label: "Bernstein" },
+];
+
+export const SKIN_DETAILS = ["freckles", "beautyMark", "clear"];
+
 export const EPOCHS = [
   {
     id: 1,
@@ -87,6 +113,7 @@ export class SeaMonkeySim {
     this.epoch = 1;
     this.snailTamed = true; // Friendly miniature pond snail naturally inhabits the tank!
     this.nextId = 1;
+    this.inspectPausedId = null;
     this.nextPlotId = 1;
     this.creatures = [];
     this.foodPellets = [];
@@ -260,6 +287,19 @@ export class SeaMonkeySim {
     if (grown) this._wireStarterRelationships();
   }
 
+  setInspectPaused(id) {
+    this.inspectPausedId = id ?? null;
+    for (const c of this.creatures) {
+      const want = (id != null && c.id === id);
+      c.inspectPaused = want;
+      if (want) {
+        c.vx *= 0.15;
+        c.vy *= 0.15;
+        c.vz *= 0.15;
+      }
+    }
+  }
+
   createCreature(opts = {}) {
     const gender = opts.gender || (Math.random() < 0.5 ? "M" : "F");
     const used = new Set(this.creatures.map(c => c.name));
@@ -278,6 +318,17 @@ export class SeaMonkeySim {
       bodyColor: opts.body || pick(BODY_PALETTE),
       crestColor: opts.crest || pick(CREST_PALETTE),
       accessory: opts.acc ?? (gender === "F" ? "bow" : (Math.random() < 0.35 ? "mustache" : "none")),
+      traits: opts.traits || {
+        skinTone: SKIN_TONES[(this.nextId + Math.floor(Math.random() * 2)) % SKIN_TONES.length],
+        hairColor: HAIR_COLORS[(this.nextId * 2) % HAIR_COLORS.length],
+        eyeColor: EYE_COLORS[this.nextId % EYE_COLORS.length],
+        skinDetail: SKIN_DETAILS[this.nextId % SKIN_DETAILS.length],
+        heightMod: 0.94 + ((this.nextId * 37) % 13) * 0.01,
+        accessory: gender === "F"
+          ? (this.nextId % 3 === 0 ? "pearlPin" : (this.nextId % 3 === 1 ? "shellNecklace" : "none"))
+          : (this.nextId % 4 === 0 ? "shellNecklace" : "none"),
+      },
+      inspectPaused: false,
       isRoyal: !!opts.isRoyal,
       pregnant: !!opts.pregnant,
       pregnancyTimer: opts.pregnant ? 65 : 0,
@@ -637,6 +688,21 @@ export class SeaMonkeySim {
           this.emit("birth", { baby, parents: partner ? [c, partner] : [c] });
         }
       }
+    }
+
+    if (c.inspectPaused) {
+      c.vx *= Math.exp(-dt * 7.5);
+      c.vy *= Math.exp(-dt * 7.5);
+      c.vz *= Math.exp(-dt * 7.5);
+      c.x = clamp(c.x + c.vx * dt, -2.55, 2.55);
+      c.y = clamp(c.y + c.vy * dt, 0.24, 2.22);
+      c.z = clamp(c.z + c.vz * dt, -1.42, 1.42);
+      c.pitch *= Math.exp(-dt * 6.0);
+      c.roll *= Math.exp(-dt * 6.0);
+      c.swimSpeed = Math.max(0.02, c.swimSpeed * Math.exp(-dt * 6.0));
+      c.swimPhase += dt * 1.45;
+      c.activity = "Hält still zum Betrachten";
+      return;
     }
 
     c.hunger = clamp(c.hunger - 0.14 * dt, 18, 100);

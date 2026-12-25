@@ -77,8 +77,17 @@ const sim = new SeaMonkeySim({
 const scene = new AquariumScene($("gl"), sim, {
   onSelectCreature(id) {
     selectedCreatureId = id;
+    sim.setInspectPaused(id);
+    scene.focusCreature(id);
     audio.playBubble(1.25);
     renderInspector();
+  },
+  onTapEmpty() {
+    if (selectedCreatureId != null) {
+      selectedCreatureId = null;
+      sim.setInspectPaused(null);
+      renderInspector();
+    }
   },
   onSelectSnail() {
     if (sim.activeCrisis?.type === "snail") {
@@ -314,6 +323,7 @@ $("tool-zoom").addEventListener("click", () => {
   }
 });
 $("btn-exit-macro").addEventListener("click", () => {
+  sim.setInspectPaused(null);
   scene.exitMacro();
 });
 
@@ -334,6 +344,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
 // Inspector controls
 $("btn-insp-close").addEventListener("click", () => {
   selectedCreatureId = null;
+  sim.setInspectPaused(null);
   renderInspector();
 });
 $("btn-insp-follow").addEventListener("click", () => {
@@ -355,9 +366,24 @@ window.__SM_DEBUG__ = {
   selectFirstCreature() {
     if (!sim.creatures.length) return null;
     selectedCreatureId = sim.creatures[0].id;
+    sim.setInspectPaused(selectedCreatureId);
     scene.enterMacro(selectedCreatureId);
     renderInspector();
     return sim.creatures[0].name;
+  },
+  selectCreatureById(id) {
+    const c = sim.creatures.find(x => x.id === id);
+    if (!c) return null;
+    selectedCreatureId = c.id;
+    sim.setInspectPaused(c.id);
+    scene.enterMacro(c.id);
+    renderInspector();
+    return c.name;
+  },
+  releaseInspect() {
+    selectedCreatureId = null;
+    sim.setInspectPaused(null);
+    renderInspector();
   },
   triggerCrisis(type) {
     return sim.triggerCrisis(type);

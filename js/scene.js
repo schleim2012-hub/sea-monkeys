@@ -320,7 +320,7 @@ export class AquariumScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.00;
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -330,13 +330,44 @@ export class AquariumScene {
     this.scene.fog = new THREE.FogExp2(0x130c07, 0.020);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.42;
+    this.scene.environment = this._buildUnderwaterStudioEnv(pmrem);
+    this.scene.environmentIntensity = 0.95;
     pmrem.dispose();
+    this._skinShaderUniforms = [];
 
     this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.025, 65);
     this._initTiltShift();
     window.addEventListener("resize", () => this.onResize());
+  }
+
+  _buildUnderwaterStudioEnv(pmrem) {
+    // Procedural 2026 Underwater Studio HDRI Environment for wet-skin specular & pearlescent wrap
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x0d2830);
+
+    const addPanel = (col, em, pos, rot, size) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(size[0], size[1]),
+        new THREE.MeshBasicMaterial({ color: em, side: THREE.DoubleSide })
+      );
+      m.position.set(pos[0], pos[1], pos[2]);
+      m.rotation.set(rot[0], rot[1], rot[2]);
+      envScene.add(m);
+    };
+    // Soft overhead aqua-white skylight (primary wet-skin reflection)
+    addPanel(0xffffff, 0xe8fbff, [0, 5.5, 0.5], [Math.PI / 2, 0, 0], [9, 6]);
+    // Warm golden caustic bounce strip from sunlit surface
+    addPanel(0xfff2dc, 0xffe6be, [-2.5, 4.6, 2.2], [Math.PI / 2.6, 0.3, 0], [4.5, 2.2]);
+    // Soft front-key pearl fill for face & eye specular catchlights
+    addPanel(0xdff8ff, 0xc8f0f8, [2.2, 2.0, 5.5], [0, Math.PI, 0], [6.5, 4.2]);
+    // Cool teal-aqua side & back rim walls for translucent silhouette separation
+    addPanel(0x4ec4cc, 0x3eaab4, [-6.0, 1.5, 0], [0, Math.PI / 2, 0], [8, 5]);
+    addPanel(0x52c8be, 0x42b4ac, [6.0, 1.5, 0], [0, -Math.PI / 2, 0], [8, 5]);
+    addPanel(0x70dce0, 0x62ced4, [0, 2.5, -5.8], [0, 0, 0], [9, 5]);
+    // Soft sandy riverbed bounce underneath
+    addPanel(0x484032, 0x3a3428, [0, -4.5, 0], [-Math.PI / 2, 0, 0], [10, 8]);
+
+    return pmrem.fromScene(envScene, 0.035).texture;
   }
 
   _initTiltShift() {
@@ -444,12 +475,13 @@ export class AquariumScene {
   }
 
   _initLighting() {
-    this.hemiLight = new THREE.HemisphereLight(0xa4dbd4, 0x2a1d12, 0.54);
+    // v0.5: Balanced Aquascaper Full-Spectrum LED + Soft Aqua Fill + Cool Rim (ZERO orange plastic cast!)
+    this.hemiLight = new THREE.HemisphereLight(0xeaf8f8, 0x3a4846, 0.88);
     this.scene.add(this.hemiLight);
 
-    this.lampLight = new THREE.SpotLight(0xffdca0, 40, 24, Math.PI * 0.42, 0.52, 1.38);
-    this.lampLight.position.set(-2.2, 6.2, 2.3);
-    this.lampLight.target.position.set(0, 0.9, 0);
+    this.lampLight = new THREE.SpotLight(0xfaf7f0, 24, 24, Math.PI * 0.46, 0.65, 1.38);
+    this.lampLight.position.set(-1.1, 6.4, 2.2);
+    this.lampLight.target.position.set(0, 1.0, 0);
     this.lampLight.castShadow = true;
     this.lampLight.shadow.mapSize.set(1024, 1024);
     this.lampLight.shadow.camera.near = 1.5;
@@ -458,15 +490,18 @@ export class AquariumScene {
     this.scene.add(this.lampLight);
     this.scene.add(this.lampLight.target);
 
-    this.fillLight = new THREE.DirectionalLight(0xe4f5f0, 0.54);
-    this.fillLight.position.set(2.4, 4.6, 4.8);
+    // Soft front-key studio/aquarium bounce so 1:1 faces show realistic skin pores & soft cheek contour
+    this.fillLight = new THREE.DirectionalLight(0xfff6f2, 0.92);
+    this.fillLight.position.set(2.2, 3.8, 5.2);
     this.scene.add(this.fillLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x5ac6be, 0.58);
-    this.rimLight.position.set(0.5, 4.2, -4.5);
+    // Crisp underwater aqua rim light for organic edge separation
+    this.rimLight = new THREE.DirectionalLight(0x7ae2dc, 0.72);
+    this.rimLight.position.set(-0.6, 4.2, -4.6);
     this.scene.add(this.rimLight);
 
-    this.castleGlow = new THREE.PointLight(0xffb85c, 0.9, 4.5);
+    // Gentle neutral-warm castle accent (kept subtle so it never tints skin orange)
+    this.castleGlow = new THREE.PointLight(0xffe6c4, 0.35, 3.6);
     this.castleGlow.position.set(0.35, 1.55, -0.75);
     this.scene.add(this.castleGlow);
   }
@@ -580,9 +615,9 @@ export class AquariumScene {
 
     // Subtle translucent aquatic water volume (clear enough to read every micro-detail!)
     this.waterMat = new THREE.MeshPhysicalMaterial({
-      color: 0x3ea8a6,
+      color: 0x186666,
       transparent: true,
-      opacity: 0.075,
+      opacity: 0.115,
       roughness: 0.08,
       depthWrite: false,
       side: THREE.BackSide,
@@ -612,10 +647,26 @@ export class AquariumScene {
 
     // Soft underwater volumetric sunbeam shafts from the desk lamp
     this.godRays = new THREE.Group();
+    // Sleek overhead Aquascaper rimless LED light bar (inspired by Pete's Aquascaper reference!)
+    const ledBarMat = new THREE.MeshStandardMaterial({ color: 0x1c2024, metalness: 0.78, roughness: 0.28 });
+    const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff });
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(TANK_W + 0.16, 0.085, 0.28), ledBarMat);
+    ledBar.position.set(0, TANK_H + 0.28, 0);
+    this.scene.add(ledBar);
+    const ledStrip = new THREE.Mesh(new THREE.PlaneGeometry(TANK_W - 0.18, 0.18), ledStripMat);
+    ledStrip.rotation.x = Math.PI / 2;
+    ledStrip.position.set(0, TANK_H + 0.236, 0);
+    this.scene.add(ledStrip);
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.16), ledBarMat);
+      leg.position.set(sx * (TANK_W * 0.5 + 0.05), TANK_H + 0.11, 0);
+      this.scene.add(leg);
+    }
+
     const rayMat = new THREE.MeshBasicMaterial({
-      color: 0xffeec2,
+      color: 0xe4f8ff,
       transparent: true,
-      opacity: 0.018,
+      opacity: 0.026,
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
@@ -832,20 +883,52 @@ export class AquariumScene {
   async loadModels() {
     const loader = new GLTFLoader();
     const loadOne = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
-    const [terrain, smFemale, smMale, smBaby, castle, driftwood, shell, chest, foliage, airSnail] = await Promise.all([
+    const texLoader = new THREE.TextureLoader();
+    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    const loadTex = (url) => new Promise((res, rej) => {
+      texLoader.load(url, (t) => {
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.flipY = false;
+        t.anisotropy = maxAniso;
+        t.needsUpdate = true;
+        res(t);
+      }, undefined, rej);
+    });
+
+    const [
+      terrain, castle, driftwood, shell, chest, foliage, airSnail, aquascape,
+      smFemale, smMale, smBaby,
+      eyeAqua, eyePearl, eyeBlue, eyeGreen
+    ] = await Promise.all([
       loadOne("assets/models/terrain.glb"),
-      loadOne("assets/models/seamonkey_female.glb"),
-      loadOne("assets/models/seamonkey_male.glb"),
-      loadOne("assets/models/seamonkey_baby.glb"),
       loadOne("assets/models/castle.glb"),
       loadOne("assets/models/driftwood.glb"),
       loadOne("assets/models/shell_house.glb"),
       loadOne("assets/models/chest.glb"),
       loadOne("assets/models/foliage.glb"),
       loadOne("assets/models/airstone_snail.glb"),
+      loadOne("assets/models/aquascape_v5.glb"),
+      loadOne("assets/models/seamonkey_female.glb"),
+      loadOne("assets/models/seamonkey_male.glb"),
+      loadOne("assets/models/seamonkey_baby.glb"),
+      loadTex("assets/textures/eye_aqua.png"),
+      loadTex("assets/textures/eye_pearl.png"),
+      loadTex("assets/textures/eye_blue.png"),
+      loadTex("assets/textures/eye_green.png"),
     ]);
 
-    this.models = { terrain, smFemale, smMale, smBaby, castle, driftwood, shell, chest, foliage, airSnail };
+    this.eyeTextures = {
+      aqua: eyeAqua,
+      pearl: eyePearl,
+      blue: eyeBlue,
+      green: eyeGreen,
+      hazel: eyePearl,
+      amber: eyeAqua,
+    };
+    this.models = {
+      terrain, castle, driftwood, shell, chest, foliage, airSnail, aquascape,
+      smFemale, smMale, smBaby,
+    };
     this._placeStaticProps();
     this.syncEpochVisuals();
     this.syncSeagrassPlots();
@@ -964,6 +1047,58 @@ export class AquariumScene {
       this.scene.add(cr);
     }
 
+    // 6b. v0.5 Aquascaper Upgrade: Dragon-Stone Rocks, Red Rotala, Lush Green Stems & Foreground Moss Carpet!
+    if (this.models.aquascape) {
+      const aq = this.models.aquascape.scene;
+      const placeAq = (name, spots, sway = false) => {
+        const proto = aq.getObjectByName(name);
+        if (!proto) return;
+        for (const [x, z, sc, ry] of spots) {
+          const inst = proto.clone(true);
+          const lift = Math.max(0, (-z + 0.3) / 2.2) ** 1.55 * 0.24;
+          inst.position.set(x, SUBSTRATE_H + lift - 0.02, z);
+          inst.scale.setScalar(sc);
+          inst.rotation.y = ry;
+          inst.traverse(o => {
+            if (o.isMesh) {
+              o.castShadow = true;
+              o.receiveShadow = true;
+              if (o.material) {
+                o.material.side = THREE.DoubleSide;
+                if (o.material.name === "AQ_RedRotala" || o.material.name === "AQ_LushGreen") {
+                  o.material.alphaTest = 0.34;
+                  o.material.transparent = false;
+                  o.material.needsUpdate = true;
+                }
+              }
+            }
+          });
+          this.scene.add(inst);
+          if (sway) {
+            inst.userData.phase = Math.random() * Math.PI * 2;
+            this.kelpObjects.push(inst);
+          }
+        }
+      };
+
+      // Craggy striated Ohko / Dragon-Stone rocks framing left & right Aquascape islands
+      placeAq("DragonStone_A", [[-1.75, -0.35, 1.05, 0.45], [1.95, -0.52, 0.92, -0.8]]);
+      placeAq("DragonStone_B", [[-1.18,  0.22, 0.85, 1.25], [1.45,  0.15, 0.78, 2.1]]);
+      placeAq("DragonStone_C", [[-2.18,  0.32, 0.88, -0.5]]);
+
+      // Vibrant Red/Copper Rotala stem plants (iconic Aquascaper contrast!)
+      placeAq("RedRotala_A", [[-0.55, -1.05, 1.08, 0.3], [1.55, -0.95, 1.02, 1.7], [-2.12, -0.85, 0.95, 2.4]], true);
+      placeAq("RedRotala_B", [[ 2.18, -0.25, 0.96, 0.9], [-1.32, -0.92, 0.92, 3.1]], true);
+
+      // Dense multi-tiered green Hygrophila / Java Fern clusters
+      placeAq("GreenStem_A", [[ 0.95, -1.08, 1.05, 0.6], [-1.68, -1.05, 1.06, 1.9], [2.25, 0.35, 0.92, 2.6]], true);
+      placeAq("GreenStem_B", [[-2.25,  0.55, 0.88, 1.1], [ 1.85,  0.72, 0.85, 0.2]], true);
+
+      // Lush bright-green foreground moss carpet pads
+      placeAq("MossCarpet_A", [[-1.65, 0.92, 1.05, 0.2], [1.52, 0.98, 0.95, -0.6]]);
+      placeAq("MossCarpet_B", [[-0.78, 1.08, 0.92, 1.1], [0.68, 1.06, 0.88, 2.2]]);
+    }
+
     // 7. Porous River-Stone Bubbler & Miniature Pond Snail (for Snail Riding!)
     const airProto = this.models.airSnail.scene.getObjectByName("Airstone");
     if (airProto) {
@@ -1034,179 +1169,233 @@ export class AquariumScene {
     }
   }
 
-  // ---------- SIMS-4 HUMANOID CREATURE MESHES (FEMALE, MALE, BABY) ----------
+  // ---------- v0.5e TRUE 360° 3D PALE PEARLESCENT TRANSLUCENT CREATURES ----------
+  _cloneSkinnedGLTF(sourceScene) {
+    // Independent skeleton & bone clone (zero shared pose state between creatures)
+    const sourceLookup = new Map();
+    const cloneLookup = new Map();
+    const parallelTraverse = (a, b, cb) => {
+      cb(a, b);
+      for (let i = 0; i < a.children.length; i++) {
+        parallelTraverse(a.children[i], b.children[i], cb);
+      }
+    };
+    const clone = sourceScene.clone(true);
+    parallelTraverse(sourceScene, clone, (srcNode, dstNode) => {
+      sourceLookup.set(dstNode, srcNode);
+      cloneLookup.set(srcNode, dstNode);
+    });
+    clone.traverse((node) => {
+      if (!node.isSkinnedMesh) return;
+      const srcMesh = sourceLookup.get(node);
+      const srcSkel = srcMesh.skeleton;
+      const dstBones = srcSkel.bones.map((b) => cloneLookup.get(b));
+      const dstInverses = srcSkel.boneInverses.map((m) => m.clone());
+      node.bind(new THREE.Skeleton(dstBones, dstInverses), node.matrixWorld);
+      node.frustumCulled = false;
+    });
+    return clone;
+  }
+
+  _makeTranslucentSkinMaterial(origMat, c, isElder) {
+    const seed = ((c.id * 9301 + 49297) % 233280) / 233280;
+    // Preserve pale opalescent alabaster look (92% pure pearl + 8% subtle individual tint)
+    const palette = [0xfffcff, 0xf8fcff, 0xfff8fa, 0xf4fafc, 0xfaf7ff];
+    const tint = new THREE.Color(palette[c.id % palette.length]);
+    if (isElder) tint.lerp(new THREE.Color(0xeef6fa), 0.25);
+
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: tint,
+      map: origMat?.map || null,
+      normalMap: origMat?.normalMap || null,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughnessMap: origMat?.roughnessMap || null,
+      roughness: 0.38,
+      metalness: 0.0,
+      clearcoat: 0.36,
+      clearcoatRoughness: 0.24,
+      sheen: 0.75,
+      sheenRoughness: 0.38,
+      sheenColor: new THREE.Color("#d8f8ff"),
+      iridescence: 0.32,
+      iridescenceIOR: 1.33,
+      iridescenceThicknessRange: [180, 420],
+      envMapIntensity: 1.05,
+    });
+
+    // Inject subtle Fresnel subsurface rim translucency + animated underwater caustic ripples
+    const uTime = { value: 0 };
+    const uPhase = { value: seed * Math.PI * 2 };
+    this._skinShaderUniforms.push(uTime);
+
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSmTime = uTime;
+      shader.uniforms.uSmPhase = uPhase;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec3 vSmWorldPos;\nvarying vec3 vSmWorldNormal;"
+        )
+        .replace(
+          "#include <worldpos_vertex>",
+          "#include <worldpos_vertex>\nvec4 smWp = modelMatrix * vec4(transformed, 1.0);\nvSmWorldPos = smWp.xyz;\nvSmWorldNormal = normalize(mat3(modelMatrix) * objectNormal);"
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nuniform float uSmTime;\nuniform float uSmPhase;\nvarying vec3 vSmWorldPos;\nvarying vec3 vSmWorldNormal;"
+        )
+        .replace(
+          "#include <dithering_fragment>",
+          `
+          vec3 smN = normalize(vSmWorldNormal);
+          vec3 smV = normalize(cameraPosition - vSmWorldPos);
+          float smFresnel = pow(1.0 - max(dot(smN, smV), 0.0), 2.6);
+          // Pale aqua-rose subsurface rim translucency
+          vec3 sssTint = mix(vec3(0.76, 0.96, 1.0), vec3(1.0, 0.80, 0.86), 0.35);
+          gl_FragColor.rgb += sssTint * smFresnel * 0.20;
+          // Gentle animated underwater caustic ripples on upward-facing skin
+          float cUp = max(0.0, smN.y * 0.7 + 0.3);
+          float c1 = sin(vSmWorldPos.x * 16.0 + uSmTime * 1.45 + uSmPhase) * cos(vSmWorldPos.z * 16.0 - uSmTime * 1.15);
+          float c2 = sin((vSmWorldPos.x + vSmWorldPos.z) * 12.0 - uSmTime * 1.25 + vSmWorldPos.y * 9.0);
+          float caustic = pow(clamp((c1 + c2) * 0.5 + 0.5, 0.0, 1.0), 3.0) * cUp;
+          gl_FragColor.rgb += vec3(0.68, 0.95, 1.0) * caustic * 0.075;
+          #include <dithering_fragment>
+          `
+        );
+    };
+    return mat;
+  }
+
+  _makeCoralFinMaterial(c) {
+    const seed = ((c.id * 4391 + 17389) % 1000) / 1000;
+    const baseCol = new THREE.Color("#ff9eb2");
+    if (seed > 0.66) baseCol.lerp(new THREE.Color("#ffb0be"), 0.25);
+    else if (seed < 0.33) baseCol.lerp(new THREE.Color("#f592a8"), 0.22);
+
+    return new THREE.MeshPhysicalMaterial({
+      color: baseCol,
+      emissive: new THREE.Color("#ff7b96"),
+      emissiveIntensity: 0.18,
+      roughness: 0.25,
+      metalness: 0.0,
+      transmission: 0.35,
+      ior: 1.36,
+      thickness: 0.06,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.15,
+      sheen: 0.60,
+      sheenColor: new THREE.Color("#ffdce4"),
+      side: THREE.DoubleSide,
+    });
+  }
+
   syncCreatures() {
     if (!this.models?.smFemale || !this.models?.smMale || !this.models?.smBaby) return;
-
-    const aliveIds = new Set(this.sim.creatures.map(c => c.id));
+    const alive = new Set(this.sim.creatures.map((c) => c.id));
     for (const [id, entry] of this.creatureMeshes.entries()) {
-      if (!aliveIds.has(id)) {
+      if (!alive.has(id)) {
         this.scene.remove(entry.group);
         this.creatureMeshes.delete(id);
       }
     }
-
     for (const c of this.sim.creatures) {
+      const wantBaby = c.stage === "Larve" || c.stage === "Kind";
       const existing = this.creatureMeshes.get(c.id);
-      const wantBaby = c.stage === "Larve";
-      if (!existing || existing.isBaby !== wantBaby || existing.stage !== c.stage) {
-        if (existing) this.scene.remove(existing.group);
-        const entry = this._buildCreatureMesh(c, wantBaby);
-        this.creatureMeshes.set(c.id, entry);
-        this.scene.add(entry.group);
-      } else if (!wantBaby) {
-        const crown = existing.group.getObjectByName("Acc_Crown");
-        if (crown) crown.visible = (c.stage === "Erwachsen" || c.stage === "Älteste/r") && (c.accessory === "crown" || c.isRoyal);
-        const bodyMesh = existing.group.getObjectByName("SM_Body");
-        if (bodyMesh && bodyMesh.morphTargetInfluences && bodyMesh.morphTargetInfluences.length > 0) {
-          bodyMesh.morphTargetInfluences[0] = (c.gender === "F" && c.stage === "Erwachsen" && c.pregnant) ? 1.0 : 0.0;
-        }
+      if (existing && existing.isBaby === wantBaby) {
+        existing.stage = c.stage;
+        continue;
       }
+      if (existing) {
+        this.scene.remove(existing.group);
+        this.creatureMeshes.delete(c.id);
+      }
+      const entry = this._buildCreatureMesh(c, wantBaby);
+      this.creatureMeshes.set(c.id, entry);
+      this.scene.add(entry.group);
     }
   }
 
   _buildCreatureMesh(c, isBaby) {
     const group = new THREE.Group();
     const isFemale = c.gender === "F";
-    const isChild = c.stage === "Kind";
     const isElder = c.stage === "Älteste/r";
 
-    const src = isBaby
-      ? this.models.smBaby.scene
-      : (isFemale ? this.models.smFemale.scene : this.models.smMale.scene);
-    const model = cloneSkinned(src);
+    const gltf = isBaby
+      ? this.models.smBaby
+      : (isFemale ? this.models.smFemale : this.models.smMale);
+    const root = this._cloneSkinnedGLTF(gltf.scene);
 
-    const bodyCol = new THREE.Color(c.bodyColor || "#f4b892");
-    const skinTint = new THREE.Color(0xfffaf6).lerp(bodyCol, 0.04);
-    if (isElder) skinTint.lerp(new THREE.Color(0xefe6df), 0.18);
-    const crestCol = new THREE.Color(c.crestColor || "#df6534");
-    if (isElder) crestCol.lerp(new THREE.Color(0xd8e2ec), 0.45);
+    // Pick luminous aquatic eye texture per creature
+    const eyeKeys = ["aqua", "pearl", "blue", "green"];
+    const eyeKey = c.traits?.eyeColor?.id && this.eyeTextures[c.traits.eyeColor.id]
+      ? (c.id % 2 === 0 ? "aqua" : c.traits.eyeColor.id)
+      : eyeKeys[c.id % eyeKeys.length];
+    const eyeTex = this.eyeTextures[eyeKey] || this.eyeTextures.aqua;
 
-    // v0.4: Preserve 1024x1024 UV painted skin, glossy blue eyes & wavy hair strand textures!
-    const femaleHairPalette = [0xffffff, 0xf3c6a0, 0xffe9b8, 0xe8a878];
-    const maleHairPalette = [0xffffff, 0xd8b490, 0xe6c8a4, 0xc49c76];
-    const hairTintHex = isElder
-      ? 0xe8eef6
-      : (isFemale
-          ? femaleHairPalette[(c.id || 0) % femaleHairPalette.length]
-          : maleHairPalette[(c.id || 0) % maleHairPalette.length]);
+    const finMat = this._makeCoralFinMaterial(c);
+    const eyeMat = new THREE.MeshPhysicalMaterial({
+      map: eyeTex,
+      emissive: new THREE.Color("#b8f0f8"),
+      emissiveMap: eyeTex,
+      emissiveIntensity: 0.24,
+      roughness: 0.06,
+      metalness: 0.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.35,
+    });
 
-    model.traverse(o => {
-      o.userData.creatureId = c.id;
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-        if (o.material) {
-          const mName = o.material.name || "";
-          if (mName === "SM_Skin" || mName === "SM_BabySkin") {
-            const mat = o.material.clone();
-            mat.color.copy(skinTint);
-            mat.roughness = isBaby ? 0.44 : 0.48;
-            mat.metalness = 0.0;
-            mat.emissive = new THREE.Color(0x2e241e);
-            mat.emissiveIntensity = 0.05;
-            o.material = mat;
-          } else if (mName === "SM_Eye") {
-            const mat = o.material.clone();
-            mat.roughness = 0.06;
-            mat.metalness = 0.0;
-            mat.emissive = new THREE.Color(0x182a3c);
-            mat.emissiveIntensity = 0.10;
-            o.material = mat;
-          } else if (mName === "SM_Fin" || mName === "SM_BabyFin") {
-            o.material = new THREE.MeshPhysicalMaterial({
-              color: crestCol,
-              roughness: 0.24,
-              metalness: 0.04,
-              iridescence: 0.36,
-              transparent: true,
-              opacity: 0.80,
-              side: THREE.DoubleSide,
-              emissive: crestCol,
-              emissiveIntensity: 0.06,
-            });
-          } else if (mName === "SM_Hair") {
-            const mat = o.material.clone();
-            mat.color.setHex(hairTintHex);
-            if (isElder) {
-              mat.map = null;
-              mat.color.setHex(0xe2eaf2);
-              mat.needsUpdate = true;
-            }
-            mat.roughness = 0.38;
-            mat.metalness = 0.04;
-            o.material = mat;
-          } else {
-            o.material = o.material.clone();
-          }
+    const bones = {};
+    const restRot = {};
+    let bodyMesh = null;
+
+    root.traverse((obj) => {
+      if (obj.isBone) {
+        bones[obj.name] = obj;
+        restRot[obj.name] = { x: obj.rotation.x, y: obj.rotation.y, z: obj.rotation.z };
+      }
+      if (!obj.isMesh) return;
+      obj.userData.creatureId = c.id;
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+
+      const matName = obj.material?.name || "";
+      const objName = obj.name || "";
+
+      if (matName.includes("SM_Skin") || matName.includes("SM_BabySkin") || objName.includes("SM_Body")) {
+        obj.material = this._makeTranslucentSkinMaterial(obj.material, c, isElder);
+        bodyMesh = obj;
+      } else if (matName.includes("SeaMonkeyFin") || objName.includes("Fin") || objName.includes("Crown") || objName.includes("Tail")) {
+        obj.material = finMat;
+      } else if (matName.includes("SM_Eye") || objName.includes("Eye")) {
+        obj.material = eyeMat;
+      } else if (matName.includes("SM_Hair") || objName.includes("Hair")) {
+        const orig = obj.material;
+        const hMat = orig.clone();
+        hMat.side = THREE.DoubleSide;
+        if (matName === "SM_Hair") {
+          hMat.alphaTest = 0.34;
+          hMat.transparent = false;
         }
+        if (isElder && !isBaby) {
+          hMat.color = new THREE.Color(0xcfd8e2);
+        }
+        obj.material = hMat;
       }
     });
 
-    const parts = {
-      pelvis: model.getObjectByName("Pelvis"),
-      torso: model.getObjectByName("Torso"),
-      neck: model.getObjectByName("Neck"),
-      head: model.getObjectByName("Head"),
-      upperArmL: model.getObjectByName("UpperArm_L"),
-      upperArmR: model.getObjectByName("UpperArm_R"),
-      forearmL: model.getObjectByName("Forearm_L"),
-      forearmR: model.getObjectByName("Forearm_R"),
-      thighL: model.getObjectByName("Thigh_L"),
-      thighR: model.getObjectByName("Thigh_R"),
-      shinL: model.getObjectByName("Shin_L"),
-      shinR: model.getObjectByName("Shin_R"),
-      tail1: model.getObjectByName("Tail1"),
-      tail2: model.getObjectByName("Tail2"),
-      tailFan: model.getObjectByName("TailFan"),
-      dorsal: model.getObjectByName("DorsalFin"),
-    };
+    // Align Blender GLB (+Y up, facing -Z) -> Three.js forward +Z so rotation.y = heading faces forward
+    root.rotation.y = 0;
+    group.add(root);
 
-    if (!isBaby) {
-      const showBow = isFemale && !isElder && (c.accessory === "bow" || isChild);
-      const showStache = !isFemale && !isChild && (isElder || c.accessory === "mustache");
-      for (const n of ["Acc_Bow_Knot", "Acc_Bow_L", "Acc_Bow_R"]) {
-        const o = model.getObjectByName(n);
-        if (o) o.visible = showBow;
-      }
-      for (const n of ["Acc_Mustache_L", "Acc_Mustache_R"]) {
-        const o = model.getObjectByName(n);
-        if (o) o.visible = showStache;
-      }
-      const accCrown = model.getObjectByName("Acc_Crown");
-      const elderBeard = model.getObjectByName("Elder_Beard");
-      const elderBrowL = model.getObjectByName("Elder_Brow_L");
-      const elderBrowR = model.getObjectByName("Elder_Brow_R");
-      const browL = model.getObjectByName("Brow_L");
-      const browR = model.getObjectByName("Brow_R");
-      if (accCrown) accCrown.visible = !isChild && (c.accessory === "crown" || c.isRoyal);
-      if (elderBeard) elderBeard.visible = !isFemale && isElder;
-      if (elderBrowL) elderBrowL.visible = isElder;
-      if (elderBrowR) elderBrowR.visible = isElder;
-      if (browL) browL.visible = !isElder;
-      if (browR) browR.visible = !isElder;
-
-      // Seamless Pregnant Shape Key on SM_Body!
-      const bodyMesh = model.getObjectByName("SM_Body");
-      if (bodyMesh && bodyMesh.morphTargetInfluences && bodyMesh.morphTargetInfluences.length > 0) {
-        bodyMesh.morphTargetInfluences[0] = (isFemale && c.stage === "Erwachsen" && c.pregnant) ? 1.0 : 0.0;
-      }
-
-      if (isChild && parts.head) {
-        parts.head.scale.setScalar(1.14);
-      } else if (isElder && parts.tailFan) {
-        parts.tailFan.scale.set(1.05, 1.20, 1.25);
-      }
-    }
-
-    // Generous invisible mobile tap hitbox so tapping tiny creatures is effortless
+    // Generous invisible mobile tap hitbox
     const hit = new THREE.Mesh(
-      new THREE.SphereGeometry(0.62, 8, 6),
+      new THREE.SphereGeometry(0.58, 8, 6),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     hit.userData.creatureId = c.id;
     group.add(hit);
-    group.add(model);
 
     const iconSprite = new THREE.Sprite(this.iconMats.chat);
     iconSprite.scale.set(0.32, 0.32, 1);
@@ -1215,11 +1404,21 @@ export class AquariumScene {
     group.add(iconSprite);
 
     group.position.set(c.x, SUBSTRATE_H + c.y, c.z);
-    const rest = {};
-    for (const [k, b] of Object.entries(parts)) {
-      if (b) rest[k] = { x: b.rotation.x, y: b.rotation.y, z: b.rotation.z };
-    }
-    return { group, model, parts, rest, isBaby, stage: c.stage, iconSprite, lastIcon: null };
+
+    return {
+      group, root, bones, restRot, bodyMesh,
+      isBaby, stage: c.stage, iconSprite, lastIcon: null,
+      prevX: c.x, prevY: c.y, prevZ: c.z,
+      prevVy: 0,
+      yaw: c.heading || 0,
+      bounceX: 0, bounceVelX: 0,
+      bounceY: 0, bounceVelY: 0,
+      hairLagX: 0, hairVelX: 0,
+      hairLagY: 0, hairVelY: 0,
+      blinkTimer: 2.0 + Math.random() * 3.0,
+      blinkVal: 0,
+      pausedBlend: 0.0,
+    };
   }
 
   // ---------- VISUAL FX ----------
@@ -1248,15 +1447,27 @@ export class AquariumScene {
   }
 
   // ---------- CAMERA & 1:1 MACRO EYE-LEVEL ZOOM ----------
+  enterMacro(id = null) {
+    const tid = id ?? this.followId ?? (this.sim.creatures[0]?.id ?? null);
+    if (tid != null) {
+      this.sim.setInspectPaused(tid);
+      this.focusCreature(tid);
+    }
+  }
+
+  exitMacro() {
+    this.sim.setInspectPaused(null);
+    this.resetCamera();
+  }
+
   focusCreature(id) {
     this.followId = id;
     const c = this.sim.creatures.find(x => x.id === id);
-    const macroD = c && (c.stage === "Larve" || c.stage === "Kind") ? 0.28 : 0.38;
+    const macroD = c && (c.stage === "Larve" || c.stage === "Kind") ? 0.24 : 0.34;
     this.targetDist = macroD;
-    this.targetPitch = 0.06;
+    this.targetPitch = 0.05;
     if (c) {
-      // Gently swing around to face the creature's front 3/4 portrait view!
-      this.targetYaw = c.rotY + 0.30;
+      this.targetYaw = c.rotY + 0.24;
     }
   }
 
@@ -1489,107 +1700,161 @@ export class AquariumScene {
     tickParticles(this.sparkleParticles);
     tickParticles(this.eggParticles);
 
-    // 9. FLUID SIMS-4 HUMANOID SWIMMING, SEABED WALKING, SEAGRASS PLANTING & SNAIL RIDING!
+    // 9. v0.5e TRUE 360° 3D SKELETAL SWIMMING, MORPHS & UNDERWATER PHYSICS!
     this.syncCreatures();
+    for (const u of this._skinShaderUniforms) u.value = this.time;
+    const sdt = Math.min(dt, 0.05);
+
+    const setBoneRot = (entry, name, dx, dy, dz) => {
+      const b = entry.bones[name];
+      const r = entry.restRot[name];
+      if (!b || !r) return;
+      b.rotation.set(r.x + dx, r.y + dy, r.z + dz);
+    };
+
     for (const c of this.sim.creatures) {
       const entry = this.creatureMeshes.get(c.id);
-      if (!entry) continue;
+      if (!entry || !entry.root) continue;
 
-      // v0.4: 50% smaller realistic scale (huge spacious aquarium + gorgeous 1:1 macro zoom!)
-      const stageScale =
+      // Preserve exact approved 50% scale * individual heightMod (±6%)
+      const hMod = c.traits?.heightMod ?? 1.0;
+      const stageScale = (
         c.stage === "Larve" ? 0.095 :
         c.stage === "Kind" ? 0.145 :
-        c.stage === "Älteste/r" ? 0.24 : 0.21;
+        c.stage === "Älteste/r" ? 0.24 : 0.21
+      ) * hMod;
       entry.group.scale.setScalar(stageScale);
 
       const p = c.swimPhase;
-      const spdAmp = clamp(0.45 + c.swimSpeed * 1.15, 0.35, 1.35);
       const loco = c.locomotion || "swim";
       const isSleeping = c.socialState === "sleep";
+      const isPaused = !!c.inspectPaused;
 
-      const bob = loco === "ride" ? Math.sin(this.time * 3.5) * 0.006 :
+      // Velocity & acceleration for 2nd-order spring-damper underwater physics
+      const invDt = sdt > 0.0001 ? 1 / sdt : 60;
+      const vx = (c.x - entry.prevX) * invDt;
+      const vy = (c.y - entry.prevY) * invDt;
+      const vz = (c.z - entry.prevZ) * invDt;
+      const ay = clamp((vy - entry.prevVy) * invDt, -6.0, 6.0);
+      entry.prevX = c.x; entry.prevY = c.y; entry.prevZ = c.z;
+      entry.prevVy = vy;
+
+      // 2nd-order spring-damper for bust buoyancy & flowing hair inertia
+      const bTargetY = isPaused
+        ? Math.sin(this.time * 2.1 + c.phaseOffset) * 0.05
+        : clamp(-ay * 0.14 + Math.sin(p * 1.5) * 0.10, -0.35, 0.35);
+      const bTargetX = isPaused
+        ? 0.0
+        : clamp(-(c.turnRate || 0) * 0.16, -0.30, 0.30);
+      const kB = 22.0, dB = 7.2;
+      entry.bounceVelY += ((bTargetY - entry.bounceY) * kB - entry.bounceVelY * dB) * sdt;
+      entry.bounceY = clamp(entry.bounceY + entry.bounceVelY * sdt, -0.4, 0.4);
+      entry.bounceVelX += ((bTargetX - entry.bounceX) * kB - entry.bounceVelX * dB) * sdt;
+      entry.bounceX = clamp(entry.bounceX + entry.bounceVelX * sdt, -0.35, 0.35);
+
+      const hTargetY = clamp(-vy * 0.22 + Math.sin(this.time * 1.7 + c.phaseOffset) * 0.07, -0.38, 0.38);
+      const hTargetX = clamp(-(c.turnRate || 0) * 0.24 + Math.cos(this.time * 1.3 + c.phaseOffset) * 0.06, -0.35, 0.35);
+      const kH = 14.0, dH = 5.4;
+      entry.hairVelY += ((hTargetY - entry.hairLagY) * kH - entry.hairVelY * dH) * sdt;
+      entry.hairLagY = clamp(entry.hairLagY + entry.hairVelY * sdt, -0.45, 0.45);
+      entry.hairVelX += ((hTargetX - entry.hairLagX) * kH - entry.hairVelX * dH) * sdt;
+      entry.hairLagX = clamp(entry.hairLagX + entry.hairVelX * sdt, -0.42, 0.42);
+
+      const bob = isPaused ? Math.sin(this.time * 2.0 + c.phaseOffset) * 0.004 :
+                  loco === "ride" ? Math.sin(this.time * 3.5) * 0.006 :
                   loco === "plant" ? Math.sin(p * 0.8) * 0.008 :
-                  Math.sin(p * 0.45) * (isSleeping ? 0.008 : 0.018);
+                  Math.sin(p * 0.48) * (isSleeping ? 0.007 : 0.015);
       entry.group.position.set(c.x, SUBSTRATE_H + c.y + bob, c.z);
 
+      // TRUE 360° 3D heading (NO billboarding! Orbiting shows front, side, and back!)
+      const horizSpeed = Math.hypot(vx, vz);
+      if (!isPaused && horizSpeed > 0.03) {
+        const targetYaw = Math.atan2(vx, vz);
+        let diff = targetYaw - entry.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        entry.yaw += diff * (1 - Math.exp(-sdt * 6.5));
+      } else if (!isPaused && typeof c.heading === "number") {
+        let diff = c.heading - entry.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        entry.yaw += diff * (1 - Math.exp(-sdt * 4.0));
+      }
+
+      entry.pausedBlend = lerp(entry.pausedBlend, isPaused ? 1.0 : 0.0, 1 - Math.exp(-sdt * 8.0));
+      const swimAmp = lerp(isSleeping ? 0.25 : 1.0, 0.18, entry.pausedBlend);
+      const tAnim = isPaused ? this.time * 1.6 + c.phaseOffset : p;
+
+      const bankRoll = isPaused ? 0.0 : clamp(-(c.turnRate || 0) * 0.26, -0.35, 0.35);
+      const pitchTilt = isPaused ? 0.04 : (isSleeping ? 0.24 : clamp(0.14 + clamp(horizSpeed, 0, 1.0) * 0.16 - vy * 0.25, -0.25, 0.42));
+      const rotK = 1 - Math.exp(-sdt * 7.0);
+
       entry.group.rotation.order = "YXZ";
-      entry.group.rotation.y = c.rotY;
+      entry.group.rotation.y = entry.yaw;
+      entry.group.rotation.x = lerp(entry.group.rotation.x, pitchTilt, rotK);
+      entry.group.rotation.z = lerp(entry.group.rotation.z, bankRoll, rotK);
 
-      // Natural posture tilt: graceful forward glide when swimming, upright when walking/planting/riding
-      const swimTilt = loco === "swim" ? clamp(0.24 + c.swimSpeed * 0.85, 0.18, 0.78) + c.pitch : (loco === "plant" ? 0.22 : 0.04);
-      entry.group.rotation.x = isSleeping ? 0.18 : swimTilt;
-      entry.group.rotation.z = loco === "swim" ? c.roll : 0;
+      // Multi-joint graceful 3D underwater skeletal animation
+      const bodyWave = Math.sin(tAnim * 1.25);
+      const bodyWave2 = Math.sin(tAnim * 1.25 - 0.85);
+      setBoneRot(entry, "Pelvis", bodyWave * 0.05 * swimAmp, Math.sin(tAnim * 0.9) * 0.06 * swimAmp, 0);
+      setBoneRot(entry, "Torso",  Math.sin(tAnim * 1.8) * 0.04 * swimAmp + 0.03, Math.sin(tAnim * 0.9 - 0.4) * 0.05 * swimAmp, 0);
+      setBoneRot(entry, "Neck",   -0.04 + Math.sin(this.time * 1.1 + c.phaseOffset) * 0.03, Math.sin(this.time * 0.7 + c.phaseOffset) * 0.06, 0);
+      setBoneRot(entry, "Head",   -0.03 + Math.sin(this.time * 1.4 + c.phaseOffset) * 0.03, Math.sin(this.time * 0.65 + c.phaseOffset) * 0.08, 0);
 
-      const pt = entry.parts;
-      const rs = entry.rest || {};
-      const setRot = (key, dx = 0, dy = 0, dz = 0) => {
-        const b = pt[key];
-        const r = rs[key];
-        if (b && r) {
-          b.rotation.x = r.x + dx;
-          b.rotation.y = r.y + dy;
-          b.rotation.z = r.z + dz;
+      // Graceful relaxed underwater floating arms (never stiff T-pose!)
+      const armSweep = Math.sin(tAnim * 1.15) * 0.16 * swimAmp;
+      const armLift  = Math.cos(tAnim * 1.15) * 0.08 * swimAmp;
+      setBoneRot(entry, "UpperArm_L",  0.08 + armLift,  0.06 + armSweep,  0.18 - armLift * 0.4);
+      setBoneRot(entry, "UpperArm_R",  0.08 + armLift, -0.06 - armSweep, -0.18 + armLift * 0.4);
+      setBoneRot(entry, "Forearm_L",   0.14 + Math.sin(tAnim * 1.15 - 0.6) * 0.08 * swimAmp, 0.05,  0.08);
+      setBoneRot(entry, "Forearm_R",   0.14 + Math.sin(tAnim * 1.15 - 0.6) * 0.08 * swimAmp, -0.05, -0.08);
+
+      // Gentle alternating underwater leg flutter kick
+      const legK = Math.sin(tAnim * 1.35) * 0.18 * swimAmp;
+      setBoneRot(entry, "Thigh_L",  0.08 + legK, 0, -0.03);
+      setBoneRot(entry, "Thigh_R",  0.08 - legK, 0,  0.03);
+      setBoneRot(entry, "Shin_L",  -0.14 - Math.max(0, legK) * 0.45, 0, 0);
+      setBoneRot(entry, "Shin_R",  -0.14 - Math.max(0, -legK) * 0.45, 0, 0);
+
+      // Sinuous Sea-Monkey coral tail wave behind the legs!
+      setBoneRot(entry, "Tail1",   0.10 + bodyWave * 0.14 * swimAmp,  Math.sin(tAnim * 1.6) * 0.22 * swimAmp, 0);
+      setBoneRot(entry, "Tail2",   0.08 + bodyWave2 * 0.18 * swimAmp, Math.sin(tAnim * 1.6 - 0.9) * 0.30 * swimAmp, 0);
+      setBoneRot(entry, "TailFan", Math.sin(tAnim * 1.6 - 1.6) * 0.26 * swimAmp, Math.sin(tAnim * 1.6 - 1.6) * 0.34 * swimAmp, 0);
+
+      // Secondary underwater physics: 3D hair flow (HairBack_L/C/R) + female bust buoyancy (Breast_L/R)
+      const hWave = Math.sin(this.time * 2.0 + c.phaseOffset) * 0.05;
+      const safeLag = Math.max(-0.04, entry.hairLagY * 0.35);
+      setBoneRot(entry, "HairBack_L", safeLag + hWave,  entry.hairLagX * 0.30,  0.04 + hWave * 0.3);
+      setBoneRot(entry, "HairBack_C", safeLag + hWave,  entry.hairLagX * 0.32,  0);
+      setBoneRot(entry, "HairBack_R", safeLag - hWave,  entry.hairLagX * 0.30, -0.04 - hWave * 0.3);
+
+      if (entry.bones.Breast_L) {
+        setBoneRot(entry, "Breast_L", entry.bounceY * 0.24, entry.bounceX * 0.16, 0);
+        setBoneRot(entry, "Breast_R", entry.bounceY * 0.24, entry.bounceX * 0.16, 0);
+      }
+
+      // Morph targets: natural Blink + Pregnant belly
+      if (entry.bodyMesh && entry.bodyMesh.morphTargetDictionary && entry.bodyMesh.morphTargetInfluences) {
+        const dict = entry.bodyMesh.morphTargetDictionary;
+        const inf = entry.bodyMesh.morphTargetInfluences;
+        if (dict.Blink !== undefined) {
+          entry.blinkTimer -= sdt;
+          if (entry.blinkTimer <= 0) {
+            entry.blinkTimer = 3.2 + Math.random() * 3.0;
+            entry.blinkVal = 1.0;
+          }
+          if (entry.blinkVal > 0) {
+            entry.blinkVal = Math.max(0, entry.blinkVal - sdt * 7.5);
+            inf[dict.Blink] = Math.sin(entry.blinkVal * Math.PI);
+          } else {
+            inf[dict.Blink] = 0;
+          }
         }
-      };
-
-      if (loco === "ride") {
-        setRot("torso", 0.06 + Math.sin(p * 0.8) * 0.05, 0, 0);
-        setRot("head", -0.06, Math.sin(this.time * 1.8 + c.phaseOffset) * 0.22, 0);
-        setRot("thighL", -0.95, 0,  0.35);
-        setRot("thighR", -0.95, 0, -0.35);
-        setRot("shinL",  1.05, 0, 0);
-        setRot("shinR",  1.05, 0, 0);
-        setRot("upperArmL", -0.35, 0,  0.85 + Math.sin(p * 1.4) * 0.30);
-        setRot("upperArmR", -0.35, 0, -0.85 - Math.cos(p * 1.4) * 0.30);
-        setRot("forearmL", -0.25, 0, 0.15);
-        setRot("forearmR", -0.25, 0, -0.15);
-        setRot("tail1", 0, Math.sin(p * 0.9) * 0.24, 0);
-        setRot("tail2", 0, Math.sin(p * 0.9 - 0.8) * 0.32, 0);
-      } else if (loco === "plant") {
-        setRot("torso", 0.28 + Math.sin(p * 1.2) * 0.08, 0, 0);
-        setRot("head", -0.18, Math.sin(p * 0.6) * 0.14, 0);
-        setRot("thighL", -0.78, 0,  0.12);
-        setRot("thighR", -0.78, 0, -0.12);
-        setRot("shinL",  1.10, 0, 0);
-        setRot("shinR",  1.10, 0, 0);
-        setRot("upperArmL", -0.65 + Math.sin(p * 1.5) * 0.22, 0, -0.12);
-        setRot("upperArmR", -0.65 + Math.cos(p * 1.5) * 0.22, 0,  0.12);
-        setRot("forearmL", -0.35 + Math.sin(p * 1.5) * 0.18, 0, 0);
-        setRot("forearmR", -0.35 + Math.cos(p * 1.5) * 0.18, 0, 0);
-        setRot("tail1", 0, Math.sin(p * 0.7) * 0.18, 0);
-        setRot("tail2", 0, Math.sin(p * 0.7 - 0.7) * 0.24, 0);
-      } else if (loco === "walk") {
-        const stride = Math.sin(p * 1.1) * 0.34;
-        setRot("torso", 0.05, 0, 0);
-        setRot("head", -0.04, Math.sin(this.time * 1.2 + c.phaseOffset) * 0.12, 0);
-        setRot("thighL",  stride, 0, 0);
-        setRot("thighR", -stride, 0, 0);
-        setRot("shinL", Math.max(0, -stride * 0.75) + 0.08, 0, 0);
-        setRot("shinR", Math.max(0,  stride * 0.75) + 0.08, 0, 0);
-        setRot("upperArmL", -stride * 0.55, 0, 0.06);
-        setRot("upperArmR",  stride * 0.55, 0, -0.06);
-        setRot("forearmL", -0.22, 0, 0);
-        setRot("forearmR", -0.22, 0, 0);
-        setRot("tail1", 0, Math.sin(p * 1.1) * 0.22, 0);
-        setRot("tail2", 0, Math.sin(p * 1.1 - 0.8) * 0.30, 0);
-      } else {
-        const kick = Math.sin(p * 1.15) * 0.30 * spdAmp;
-        const stroke = Math.sin(p * 0.85);
-        const sweep = Math.cos(p * 0.85);
-        setRot("torso", -0.08 + stroke * 0.06 * spdAmp, stroke * 0.05 * spdAmp, 0);
-        setRot("head", -swimTilt * 0.55 + Math.sin(p * 0.5) * 0.04, Math.sin(this.time * 1.3 + c.phaseOffset) * 0.10, 0);
-        setRot("upperArmL", -0.35 + stroke * 0.36 * spdAmp, 0,  0.18 + (sweep * 0.5 + 0.5) * 0.32 * spdAmp);
-        setRot("upperArmR", -0.35 + stroke * 0.36 * spdAmp, 0, -0.18 - (sweep * 0.5 + 0.5) * 0.32 * spdAmp);
-        setRot("forearmL", -0.28 - Math.max(0, stroke) * 0.28, 0, 0);
-        setRot("forearmR", -0.28 - Math.max(0, stroke) * 0.28, 0, 0);
-        setRot("thighL", 0.10 + kick, 0, 0);
-        setRot("thighR", 0.10 - kick, 0, 0);
-        setRot("shinL", 0.16 + Math.max(0, -kick) * 0.72, 0, 0);
-        setRot("shinR", 0.16 + Math.max(0,  kick) * 0.72, 0, 0);
-        setRot("tail1", Math.sin(p * 1.15 - 0.5) * 0.12 * spdAmp, Math.sin(p - 0.8) * 0.20 * spdAmp, 0);
-        setRot("tail2", Math.sin(p * 1.15 - 1.2) * 0.18 * spdAmp, Math.sin(p - 1.6) * 0.28 * spdAmp, 0);
-        setRot("tailFan", 0, Math.sin(p - 2.3) * 0.34 * spdAmp, 0);
-        if (pt.dorsal && c.finFlare > 0.01) pt.dorsal.scale.z = 1.0 + c.finFlare * 0.45;
+        if (dict.Pregnant !== undefined) {
+          const wantPreg = c.pregnant ? 0.85 : 0.0;
+          inf[dict.Pregnant] = lerp(inf[dict.Pregnant] || 0, wantPreg, Math.min(1, sdt * 2.5));
+        }
       }
 
       // Subtle floating status sparkle
