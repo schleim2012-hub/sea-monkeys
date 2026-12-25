@@ -334,7 +334,7 @@ export class AquariumScene {
     this.scene.environmentIntensity = 0.42;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.04, 65);
+    this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.025, 65);
     this._initTiltShift();
     window.addEventListener("resize", () => this.onResize());
   }
@@ -719,11 +719,24 @@ export class AquariumScene {
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+    const moteCanvas = document.createElement("canvas");
+    moteCanvas.width = moteCanvas.height = 64;
+    const mg = moteCanvas.getContext("2d");
+    const mGrad = mg.createRadialGradient(32, 32, 2, 32, 32, 30);
+    mGrad.addColorStop(0.0, "rgba(255, 250, 232, 1.0)");
+    mGrad.addColorStop(0.38, "rgba(255, 246, 218, 0.65)");
+    mGrad.addColorStop(0.75, "rgba(220, 244, 238, 0.18)");
+    mGrad.addColorStop(1.0, "rgba(220, 244, 238, 0.0)");
+    mg.fillStyle = mGrad;
+    mg.fillRect(0, 0, 64, 64);
+    const moteTex = new THREE.CanvasTexture(moteCanvas);
     this.moteMat = new THREE.PointsMaterial({
-      color: 0xfff5d6,
-      size: 0.028,
+      color: 0xfff6dc,
+      map: moteTex,
+      size: 0.036,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.34,
+      alphaTest: 0.01,
       depthWrite: false,
     });
     this.motes = new THREE.Points(moteGeo, this.moteMat);
@@ -1061,52 +1074,68 @@ export class AquariumScene {
     const src = isBaby
       ? this.models.smBaby.scene
       : (isFemale ? this.models.smFemale.scene : this.models.smMale.scene);
-    const model = isBaby ? src.clone(true) : cloneSkinned(src);
+    const model = cloneSkinned(src);
 
     const bodyCol = new THREE.Color(c.bodyColor || "#f4b892");
-    if (isElder) bodyCol.lerp(new THREE.Color(0xdcc9b8), 0.28);
+    const skinTint = new THREE.Color(0xfffaf6).lerp(bodyCol, 0.04);
+    if (isElder) skinTint.lerp(new THREE.Color(0xefe6df), 0.18);
     const crestCol = new THREE.Color(c.crestColor || "#df6534");
     if (isElder) crestCol.lerp(new THREE.Color(0xd8e2ec), 0.45);
 
-    // Sims-4 smooth stylized semi-realistic skin & material tinting
+    // v0.4: Preserve 1024x1024 UV painted skin, glossy blue eyes & wavy hair strand textures!
+    const femaleHairPalette = [0xffffff, 0xf3c6a0, 0xffe9b8, 0xe8a878];
+    const maleHairPalette = [0xffffff, 0xd8b490, 0xe6c8a4, 0xc49c76];
+    const hairTintHex = isElder
+      ? 0xe8eef6
+      : (isFemale
+          ? femaleHairPalette[(c.id || 0) % femaleHairPalette.length]
+          : maleHairPalette[(c.id || 0) % maleHairPalette.length]);
+
     model.traverse(o => {
       o.userData.creatureId = c.id;
       if (o.isMesh) {
         o.castShadow = true;
         o.receiveShadow = true;
         if (o.material) {
-          const mName = o.material.name;
+          const mName = o.material.name || "";
           if (mName === "SM_Skin" || mName === "SM_BabySkin") {
-            o.material = new THREE.MeshPhysicalMaterial({
-              color: bodyCol,
-              roughness: isBaby ? 0.52 : 0.62,
-              metalness: 0.0,
-              sheen: 0.32,
-              sheenColor: new THREE.Color(isElder ? 0xe4edf5 : 0xffe9d6),
-              sheenRoughness: 0.65,
-              emissive: bodyCol,
-              emissiveIntensity: 0.025,
-            });
+            const mat = o.material.clone();
+            mat.color.copy(skinTint);
+            mat.roughness = isBaby ? 0.44 : 0.48;
+            mat.metalness = 0.0;
+            mat.emissive = new THREE.Color(0x2e241e);
+            mat.emissiveIntensity = 0.05;
+            o.material = mat;
+          } else if (mName === "SM_Eye") {
+            const mat = o.material.clone();
+            mat.roughness = 0.06;
+            mat.metalness = 0.0;
+            mat.emissive = new THREE.Color(0x182a3c);
+            mat.emissiveIntensity = 0.10;
+            o.material = mat;
           } else if (mName === "SM_Fin" || mName === "SM_BabyFin") {
             o.material = new THREE.MeshPhysicalMaterial({
               color: crestCol,
-              roughness: 0.26,
+              roughness: 0.24,
               metalness: 0.04,
-              iridescence: 0.38,
+              iridescence: 0.36,
               transparent: true,
-              opacity: 0.84,
+              opacity: 0.80,
               side: THREE.DoubleSide,
               emissive: crestCol,
               emissiveIntensity: 0.06,
             });
           } else if (mName === "SM_Hair") {
-            const hairCol = isElder ? new THREE.Color(0xdce2e8) : new THREE.Color(0xf6cf3e);
-            o.material = new THREE.MeshPhysicalMaterial({
-              color: hairCol,
-              roughness: 0.38,
-              metalness: 0.05,
-              clearcoat: 0.18,
-            });
+            const mat = o.material.clone();
+            mat.color.setHex(hairTintHex);
+            if (isElder) {
+              mat.map = null;
+              mat.color.setHex(0xe2eaf2);
+              mat.needsUpdate = true;
+            }
+            mat.roughness = 0.38;
+            mat.metalness = 0.04;
+            o.material = mat;
           } else {
             o.material = o.material.clone();
           }
@@ -1222,12 +1251,12 @@ export class AquariumScene {
   focusCreature(id) {
     this.followId = id;
     const c = this.sim.creatures.find(x => x.id === id);
-    const macroD = c && (c.stage === "Larve" || c.stage === "Kind") ? 0.62 : 0.82;
+    const macroD = c && (c.stage === "Larve" || c.stage === "Kind") ? 0.28 : 0.38;
     this.targetDist = macroD;
-    this.targetPitch = 0.08;
+    this.targetPitch = 0.06;
     if (c) {
-      // Gently swing around to face the creature's front 3/4 view!
-      this.targetYaw = c.rotY + 0.35;
+      // Gently swing around to face the creature's front 3/4 portrait view!
+      this.targetYaw = c.rotY + 0.30;
     }
   }
 
@@ -1296,7 +1325,7 @@ export class AquariumScene {
         const d = getPinchDist();
         const delta = lastPinchDist - d;
         lastPinchDist = d;
-        this.targetDist = clamp(this.targetDist + delta * 0.020, 0.42, 16.5);
+        this.targetDist = clamp(this.targetDist + delta * 0.018, 0.18, 16.5);
         if (this.targetDist > 4.6) {
           this.followId = null;
           this.targetLookAt.set(0, 1.48, 0);
@@ -1314,7 +1343,7 @@ export class AquariumScene {
 
     this.canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      this.targetDist = clamp(this.targetDist + e.deltaY * 0.006, 0.42, 16.5);
+      this.targetDist = clamp(this.targetDist + e.deltaY * 0.005, 0.18, 16.5);
       if (this.targetDist > 4.6) {
         this.followId = null;
         this.targetLookAt.set(0, 1.48, 0);
@@ -1466,11 +1495,11 @@ export class AquariumScene {
       const entry = this.creatureMeshes.get(c.id);
       if (!entry) continue;
 
-      // Much smaller realistic scale (~1/6 to 1/8 tank height for adults -> vast living aquarium!)
+      // v0.4: 50% smaller realistic scale (huge spacious aquarium + gorgeous 1:1 macro zoom!)
       const stageScale =
-        c.stage === "Larve" ? 0.19 :
-        c.stage === "Kind" ? 0.29 :
-        c.stage === "Älteste/r" ? 0.48 : 0.42;
+        c.stage === "Larve" ? 0.095 :
+        c.stage === "Kind" ? 0.145 :
+        c.stage === "Älteste/r" ? 0.24 : 0.21;
       entry.group.scale.setScalar(stageScale);
 
       const p = c.swimPhase;
@@ -1580,7 +1609,8 @@ export class AquariumScene {
     if (this.followId != null) {
       const targetC = this.sim.creatures.find(c => c.id === this.followId);
       if (targetC) {
-        this.targetLookAt.set(targetC.x, SUBSTRATE_H + targetC.y + 0.06, targetC.z);
+        const yOff = targetC.stage === "Larve" ? 0.015 : (targetC.stage === "Kind" ? 0.024 : 0.038);
+        this.targetLookAt.set(targetC.x, SUBSTRATE_H + targetC.y + yOff, targetC.z);
       } else {
         this.followId = null;
       }
@@ -1615,7 +1645,7 @@ export class AquariumScene {
     }
 
     // 11. DYNAMIC MACRO TILT-SHIFT DEPTH-OF-FIELD RENDER PASS!
-    const targetTilt = lerp(0.06, 0.64, clamp((3.2 - this.camDist) / 2.2, 0, 1));
+    const targetTilt = lerp(0.04, 0.58, clamp((2.6 - this.camDist) / 2.1, 0, 1));
     this.tiltShiftStrength = lerp(this.tiltShiftStrength, targetTilt, Math.min(1, dt * 6));
 
     if (this.sceneRT && this.tiltShiftStrength > 0.07) {
